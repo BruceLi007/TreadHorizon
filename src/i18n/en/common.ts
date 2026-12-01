@@ -214,9 +214,10 @@ const dict: Dict = {
   '登录': 'Sign in',
   '邀请码注册': 'Sign up with invite code',
   '登录或注册': 'Sign in or sign up',
-  '登录你的账号，继续记录足迹。': 'Sign in to your account and keep recording your footprints.',
-  '用一个邀请码创建账号，数据只有你自己能看到。':
-    'Create an account with an invite code — only you can see your data.',
+  '隐私政策': 'Privacy Policy',
+  '用户协议': 'Terms of Service',
+  '注册即表示你已阅读并同意以下条款。': 'By signing up, you confirm that you have read and agree to the terms below.',
+  '备案信息': 'Filing information',
   '用户名': 'Username',
   '显示名（可选）': 'Display name (optional)',
   '邀请码': 'Invite code',
@@ -227,8 +228,6 @@ const dict: Dict = {
     'No account yet? Ask the admin for an invite code, then sign up.',
   '邀请码由管理员生成，一次性使用；注册后自动登录。':
     'Invite codes are created by the admin and can be used only once; you are signed in right after signing up.',
-  '数据保存在你自己的账号下，只有你能看到。':
-    'Your data lives under your own account and only you can see it.',
   // 2026-11-08 D-311 / D-312：表单改用应用内联校验，不再依赖浏览器原生「请填写此字段」气泡
   '请输入用户名': 'Please enter your username',
   '请输入密码': 'Please enter your password',

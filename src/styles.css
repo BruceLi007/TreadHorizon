@@ -432,6 +432,64 @@ code {
   background: var(--bg-map);
 }
 
+/* 2026-12-01：天地图署名不另加 —— SDK 自带「天地图 GS(2026)4921号 - 甲测资字11110974」在左下角，
+   自加一层会压住它（实测重叠），这里只留注释说明，别再重复加。 */
+
+/* ── 2026-12-01（用户要求）：登录后主界面右下角备案 / 法律信息 ──
+   主界面底部中央是时间轴、右侧是抽屉，只有右下角在常见桌面宽度下空着；
+   窄屏（≤1080px）隐藏 —— 访客入口页（登录页 / 欢迎页）已有完整页脚。 */
+.app-footer {
+  position: fixed;
+  right: 14px;
+  bottom: 12px;
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg-panel) 62%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--text-3);
+  font-size: min(var(--fs-caption), 11px);
+  line-height: 1.5;
+  text-align: right;
+  pointer-events: none;
+}
+
+.app-footer a {
+  pointer-events: auto;
+  color: inherit;
+  text-decoration: none;
+}
+
+.app-footer a:hover {
+  color: var(--text-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.app-footer-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.app-footer-icon {
+  width: 11px;
+  height: auto;
+  margin-right: 3px;
+  vertical-align: -1.5px;
+}
+
+@media (max-width: 1080px) {
+  .app-footer {
+    display: none;
+  }
+}
+
 /* ── 地图缩放按钮（2026-11-11 用户要求：上加下减、鼠标点击）──
    左侧垂直居中，避开右侧抽屉；层级在地图之上、顶栏 / 面板之下（z12 < 面板 30）。 */
 .map-zoom {

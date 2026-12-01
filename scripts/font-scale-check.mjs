@@ -26,6 +26,8 @@ const ALLOW_RAW = [
   // 欢迎页夜晚小场景里的音符 / 睡眠 z（插画内文字，随图形缩放，不跟用户字号）
   '.lb-note',
   '.lb-moon-zzz',
+  // 欢迎页地图上景点卡片的景点名（插画内文字，固定 10px，避免压住上面的省名）
+  '.lb-pin-card-attr',
 ];
 
 const files = [];

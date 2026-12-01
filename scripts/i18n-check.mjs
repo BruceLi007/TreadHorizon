@@ -30,6 +30,7 @@ const ALLOW_CJK = new Set([
   'src/lib/markerPalette.ts', // 7 种配色名：设置页渲染时包 t(...)
   'src/lib/markerColors.ts', // 三种标记类型名：设置页渲染时包 t(...)
   'src/lib/homeIcon.ts', // 家图标 7 种配色名（D-161）：渲染时包 t(...)
+  'src/lib/site.ts', // 官网地址 / ICP 备案号：固定事实与链接，不翻（2026-12-01）
 ]);
 
 const rel = (p) => relative(ROOT, p).split('\\').join('/');

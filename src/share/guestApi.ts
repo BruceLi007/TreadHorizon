@@ -1,5 +1,6 @@
 import { api } from '../lib/api';
 import type { AuthMe } from '../lib/types';
+import { SHARE_TDT_KEY } from '../lib/site';
 import { mediaUrl } from './api';
 import { GUEST_TIP } from './guestFlag';
 import type { ShareSource } from './shareSource';
@@ -41,7 +42,8 @@ export function patchGuestApi(source: ShareSource): void {
     authMe: async () => me,
     health: async () => ({ ok: true, version: source.manifest.appVersion || '', mediaRoot: '', dataDir: '', authMode: 'multi' }),
     config: async () => ({
-      tdtTk: readKey(),
+      // 2026-12-01（用户要求）：访客自己的 Key 优先；没填就用分享页内置的公开 Key
+      tdtTk: readKey() || SHARE_TDT_KEY,
       home: null,
       maxUploadBytes: 0,
       starterSecretPassword: '',

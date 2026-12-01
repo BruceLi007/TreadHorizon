@@ -475,9 +475,26 @@ function moveMediaFileToFolder(mediaBase, relPath, targetDirRel) {
       /* 复制成功但删源失败：不阻塞，目标文件已就位 */
     }
   }
-  // 2026-11-15 D-444：搬走最后一张后，空的旧到访目录顺手删掉（只删空目录）
-  removeDirIfEmpty(dirname(srcAbs), mediaBase);
+  // 2026-11-15 D-444：搬走最后一张后，空的旧到访目录顺手删掉（只删空目录）。
+  // 2026-12-01（用户反馈）：再往上把空掉的区县目录一起回收，避免留下县级空壳；省 / 市不动。
+  removeEmptyDirChain(dirname(srcAbs), mediaBase, 2);
   return absToRel(mediaBase, destAbs);
+}
+
+/**
+ * 2026-12-01（用户反馈「素材库里出现空文件夹」）：从 startDir 往上删空目录（最多 levels 级、含起点）。
+ * - 只删空目录、必须在素材库根内、遇到非空 / 越界 / 根目录就停；
+ * - 用来清「上传一张都没落盘」和「文件搬走」后留下的空壳：起点通常是「日期_地点名」，levels=2 → 再到区县。
+ * - 省 / 市两级不动（与 D-444 的口径一致）。
+ */
+function removeEmptyDirChain(startDirAbs, mediaBase, levels) {
+  let dir = startDirAbs;
+  for (let i = 0; i < levels; i += 1) {
+    if (!removeDirIfEmpty(dir, mediaBase)) return;
+    const parent = dirname(dir);
+    if (resolve(parent) === resolve(mediaBase) || !isInside(mediaBase, parent)) return;
+    dir = parent;
+  }
 }
 
 /**
@@ -2624,6 +2641,11 @@ async function handleMediaUpload(req, reply, owner) {
       );
     }
   }
+
+  // 2026-12-01（用户反馈「素材库里出现空文件夹」）：目录是先建后收文件的，若整批一张都没落盘
+  //（全部命中查重 / 格式不支持 / HEIC 解码失败 / 空文件 / 超限），把「日期_地点名」和空的区县目录一起回收，
+  // 否则会留下没有 DB 记录的县级空壳。
+  if (added.length === 0) removeEmptyDirChain(dir, mediaBase, 2);
 
   return { added, skipped, errors };
 }

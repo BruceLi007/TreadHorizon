@@ -37,6 +37,7 @@ import Timeline, { type RangeValue } from './ui/Timeline';
 import StatsPanel from './ui/StatsPanel';
 import PhotoWall from './ui/PhotoWall';
 import LoginPage from './ui/LoginPage';
+import AppFooter from './ui/AppFooter';
 import { WiggleText } from './ui/LoginSlogan';
 import KeySetupPage from './ui/KeySetupPage';
 import LocalEntryPage from './ui/LocalEntryPage';
@@ -3511,6 +3512,8 @@ export default function App() {
 
       {busy && <div className="busy">{busy}</div>}
       {toast && <div className="toast">{toast}</div>}
+      {/* 2026-12-01（用户要求）：登录后主界面右下角也放一份备案 / 法律信息 */}
+      {boot === 'ready' && <AppFooter />}
       </div>
     </I18nContext.Provider>
   );

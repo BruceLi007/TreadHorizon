@@ -99,9 +99,11 @@ const TERRAIN_FILLS: Record<Terrain, string[]> = {
 const PIN_SIZE = 30;
 /** 悬停卡片尺寸（2026-11-08 用户要求：把 hover 时那行字做到卡通贴里 → 加高卡片、底部留文字区） */
 const CARD_W = 76;
-const CARD_H = 56;
+/* 2026-12-01（用户反馈「卡片的地点名称会遮挡省名」）：文字区 20 → 26，卡片相应加高 56 → 62；
+   景点名字号从 --fs-caption（默认 13px）降到固定 10px。原来 13px 的字压在 7px 省名上，实测重叠 2.8px。 */
+const CARD_H = 62;
 /** 卡片底部文字区高度：放「省名 + 景点名」两行 */
-const CARD_TEXT_H = 20;
+const CARD_TEXT_H = 26;
 /** 卡片底边位置（marker 高 30 + 8 间距，卡片在 marker 正上方） */
 const CARD_BOTTOM = PIN_SIZE + 8;
 /** 2026-11-08 D-277（用户要求）：34 省卡通贴自动演示——每次 5 个一起弹出、2 秒后消失、循环 34 省 */
@@ -1285,7 +1287,7 @@ export default function LoginBackdrop({ time }: { time?: SkyTime }) {
                       <text
                         className="lb-pin-card-prov"
                         x={0}
-                        y={-CARD_BOTTOM - CARD_TEXT_H + 8}
+                        y={-CARD_BOTTOM - CARD_TEXT_H + 10}
                         textAnchor="middle"
                       >
                         {p.province}
@@ -1293,7 +1295,7 @@ export default function LoginBackdrop({ time }: { time?: SkyTime }) {
                       <text
                         className="lb-pin-card-attr"
                         x={0}
-                        y={-CARD_BOTTOM - CARD_TEXT_H + 16.5}
+                        y={-CARD_BOTTOM - CARD_TEXT_H + 23}
                         textAnchor="middle"
                       >
                         {p.attraction}

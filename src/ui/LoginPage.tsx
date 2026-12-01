@@ -9,6 +9,7 @@ import { useSkyTime, type SkyMode } from './skyTime';
 import { WiggleText } from './LoginSlogan';
 import { ClimberMark } from './ClimberMark';
 import CloseIcon from './CloseIcon';
+import SiteFooter from './SiteFooter';
 import './LoginPage.css';
 
 type Mode = 'login' | 'register';
@@ -167,11 +168,7 @@ export default function LoginPage({ onLoggedIn, slogan, skyMode, demo }: Props) 
           </span>
         </div>
 
-        <p className="login-lead">
-          {mode === 'login'
-            ? t('登录你的账号，继续记录足迹。')
-            : t('用一个邀请码创建账号，数据只有你自己能看到。')}
-        </p>
+        {/* 2026-12-01（用户要求）：删掉「登录你的账号… / 用一个邀请码创建账号…」这段引导语，卡片更矮 */}
 
         {/* 2026-11-09 D-335（用户要求）：云端版只读样板展示入口——访客无需密码，进入后只能浏览 */}
         {mode === 'login' && demo?.enabled && (
@@ -287,13 +284,28 @@ export default function LoginPage({ onLoggedIn, slogan, skyMode, demo }: Props) 
           </button>
         </form>
 
+        {/* 2026-12-01（用户要求）：注册即同意《用户协议》《隐私政策》——点击分别打开静态法律页 */}
+        {mode === 'register' && (
+          <>
+            <p className="login-consent">{t('注册即表示你已阅读并同意以下条款。')}</p>
+            <p className="login-consent-links">
+              <a href="/terms.html" target="_blank" rel="noopener noreferrer">
+                {t('用户协议')}
+              </a>
+              <span aria-hidden="true">·</span>
+              <a href="/privacy.html" target="_blank" rel="noopener noreferrer">
+                {t('隐私政策')}
+              </a>
+            </p>
+          </>
+        )}
+
         <p className="login-foot">
           {mode === 'login'
             ? t('还没有账号？向管理员索要邀请码后注册。')
             : t('邀请码由管理员生成，一次性使用；注册后自动登录。')}
         </p>
-
-        <p className="login-note">{t('数据保存在你自己的账号下，只有你能看到。')}</p>
+        {/* 2026-12-01（用户要求）：删掉「数据保存在你自己的账号下…」这行说明，卡片更矮 */}
       </div>
 
       {/* 2026-11-08（用户要求）：左下角「开始记录我的旅迹」按钮（大按钮组单个按钮观感），
@@ -317,6 +329,9 @@ export default function LoginPage({ onLoggedIn, slogan, skyMode, demo }: Props) 
           <WiggleText text={t('开始记录我的旅迹')} />
         </span>
       </button>
+
+      {/* 2026-12-01（用户要求）：页脚 ICP 备案信息 */}
+      <SiteFooter />
     </div>
   );
 }

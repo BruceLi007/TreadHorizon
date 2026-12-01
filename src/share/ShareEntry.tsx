@@ -11,6 +11,7 @@ import LoginBackdrop from '../ui/LoginBackdrop';
 import LoginBrandRow from '../ui/LoginBrandRow';
 import { useSkyTime } from '../ui/skyTime';
 import { applyUiPrefs } from '../lib/uiPrefs';
+import { SHARE_TDT_KEY } from '../lib/site';
 import ShareKeyDialog from './ShareKeyDialog';
 import { loadShare, unlockShare, type PublicShare } from './api';
 import { buildShareSource, type ShareSource } from './shareSource';
@@ -34,6 +35,9 @@ const readKey = () => {
     return '';
   }
 };
+
+/** 2026-12-01：访客自己填过 Key 用他的，否则用分享页内置的公开 Key（见 site.ts 的 SHARE_TDT_KEY） */
+const hasAnyKey = () => Boolean(readKey() || SHARE_TDT_KEY);
 
 /** 进入 App 后，把顶栏上「只读不可用」的入口置灰并挂上只读提示 */
 function lockHud(): void {
@@ -64,7 +68,7 @@ export default function ShareEntry() {
   const [pwErr, setPwErr] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
   const [keyOpen, setKeyOpen] = useState(false);
-  const [hasKey, setHasKey] = useState(Boolean(readKey()));
+  const [hasKey, setHasKey] = useState(hasAnyKey());
 
   // D-426：密码门 / 状态页在 App 挂载之前就要出图，先把正式版的主题 / 字体 / 字号档写到 <html>，
   // 否则会退化成系统字体，和正式版登录页 / Key 弹窗不是一套。
@@ -92,7 +96,7 @@ export default function ShareEntry() {
       setPub(r.data);
       setSource(src);
       setStage('welcome');
-      if (!readKey()) setKeyOpen(true);
+      // 2026-12-01：内置分享 Key 后不再自动弹「填写地图 Key」，需要换的人点欢迎卡上的「更换」。
       return;
     }
     if (r.kind === 'password') setStage('password');
@@ -302,7 +306,7 @@ export default function ShareEntry() {
                     lang={SHARE_LANG}
                     hasKey={hasKey}
                     onClose={() => {
-                      setHasKey(Boolean(readKey()));
+                      setHasKey(hasAnyKey());
                       setKeyOpen(false);
                     }}
                   />

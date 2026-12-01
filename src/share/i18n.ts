@@ -44,9 +44,9 @@ const ZH = {
   noPhotos: '这份分享没有照片。',
   mapUnavailable: '底图未配置',
   mapUnavailableHint: '地图底图未配置，地点与照片仍可正常查看。',
-  mapKeyTitle: '地图底图需要你自己的天地图 Key',
+  mapKeyTitle: '更换地图底图 Key',
   mapKeyBody:
-    '底图由天地图提供，需要 Key 才能加载。你可以到天地图官网免费申请一个浏览器端 Key 后填在这里；不填也能看照片和地点。',
+    '分享页默认使用分享者提供的天地图 Key。如果底图加载不出来（额度用完 / 域名不允许），可以填你自己的浏览器端 Key；不填也能看照片和地点。',
   mapKeyPrivacy:
     'Key 只保存在这台设备的浏览器里，不会上传到本站服务器，也不会写进分享链接。',
   mapKeyPlaceholder: '32 位天地图 Key',
@@ -104,9 +104,9 @@ const EN: Record<Key, string> = {
   noPhotos: 'No photos in this share.',
   mapUnavailable: 'Basemap not configured',
   mapUnavailableHint: 'The basemap is not configured, but places and photos are still available.',
-  mapKeyTitle: 'The basemap needs your own Tianditu key',
+  mapKeyTitle: 'Change the basemap key',
   mapKeyBody:
-    'The basemap is provided by Tianditu and requires a key. You can apply for a free browser key on the Tianditu website and enter it here; photos and places still work without one.',
+    'The shared page uses the sharer’s Tianditu key by default. If the basemap fails to load (quota used up / domain not allowed), you can enter your own browser key. Photos and places still work without it.',
   mapKeyPrivacy:
     'The key is stored only in this browser and is never sent to this site or written into the share link.',
   mapKeyPlaceholder: '32-character Tianditu key',

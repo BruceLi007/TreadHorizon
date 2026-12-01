@@ -1005,7 +1005,9 @@
 
 .lb-pin-card-attr {
   fill: #17202a;
-  font-size: var(--fs-caption);
+  /* 2026-12-01（用户反馈「地点名称遮挡省名」）：原来跟 --fs-caption（默认 13px）走，
+     在 20 高的文字区里压住上面 7px 的省名（实测重叠 2.8px）；插画内文字改固定 10px，不再跟用户字号。 */
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.3px;
 }

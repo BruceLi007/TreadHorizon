@@ -17,6 +17,7 @@ import SkyTimeSwitch from './SkyTimeSwitch';
 import { useSkyTime, type SkyMode, type SkyTimeState } from './skyTime';
 import { ClimberMark } from './ClimberMark';
 import { WiggleText } from './LoginSlogan';
+import SiteFooter from './SiteFooter';
 import './LoginPage.css';
 
 interface Props {
@@ -119,6 +120,8 @@ export default function LocalEntryPage({
       </button>
       {/* 2026-11-08 D-313：Key 引导小窗叠加在本页上（背景不换、页面不刷新） */}
       {overlay}
+      {/* 2026-12-01（用户要求）：页脚 ICP 备案信息 */}
+      <SiteFooter />
     </div>
   );
 }
