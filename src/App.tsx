@@ -1555,6 +1555,22 @@ export default function App() {
 
   const shareHomeDistance = null;
 
+  /**
+   * 2026-12-02（用户要求）：分享封面改成「上传一张本地照片」——需要知道传进哪个到访。
+   * 优先用第一张已选照片所在的到访；没有照片时退回第一个已选地点的第一个到访。
+   */
+  const shareCoverVisitId = useMemo(() => {
+    for (const d of shareDetails.values()) {
+      for (const v of d.visits) {
+        if (v.media.some((m) => m.kind === 'photo' && shareMedia.has(m.id))) return v.id;
+      }
+    }
+    for (const d of shareDetails.values()) {
+      if (d.visits[0]) return d.visits[0].id;
+    }
+    return '';
+  }, [shareDetails, shareMedia]);
+
   /** 确认分享：D-427 起秘密基地不再参与分享，直接开弹窗（没有解锁那一步了） */
   const requestShareConfirm = useCallback(() => {
     setShareConfirmOpen(true);
@@ -3270,6 +3286,7 @@ export default function App() {
           open={shareConfirmOpen}
           placeIds={[...shareSelectedPlaces]}
           mediaIds={[...shareMedia]}
+          coverVisitId={shareCoverVisitId}
           counts={shareCounts}
           range={shareCounts.range}
           displayName={topbarUser?.displayName || topbarUser?.username || ''}

@@ -210,6 +210,13 @@ const dict: Dict = {
   '恢复全部时间': 'Restore full time range',
   '起始时间': 'Start time',
   '结束时间': 'End time',
+  // 2026-12-02 D-573：时间轴上的日期区间改成可点，点开选区间
+  '点击选择时间区间': 'Click to choose a date range',
+  '选择时间区间': 'Choose date range',
+  '起始日期': 'Start date',
+  '结束日期': 'End date',
+  '全部时间': 'All dates',
+  '应用': 'Apply',
   '清除随行人员筛选（{names}）': 'Clear companion filter ({names})',
   '已筛选：': 'Filtered: ',
 

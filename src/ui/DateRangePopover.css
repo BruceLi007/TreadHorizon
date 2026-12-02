@@ -1,0 +1,123 @@
+/**
+ * 2026-12-02 D-573（用户要求）：时间轴区间按钮 + 选区间弹层。
+ * 文字排版沿用 styles.css 里的 `.tl-range`（fs-body / text-2 / 等宽数字 / 不换行），
+ * 这里只补「按钮外壳」「小箭头」「弹层」三块；深浅主题一致用主题变量。
+ */
+
+/* ── 区间按钮（原来只是纯文本 span）── */
+.tl-range-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  /* 负的左内边距补偿：加按钮边框后文字仍与时间轴左边缘对齐 */
+  margin: -3px 0 -3px -5px;
+  padding: 3px 5px 3px 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  transition: color 120ms ease, background 120ms ease, border-color 120ms ease;
+}
+
+.tl-range-btn:hover,
+.tl-range-btn.on {
+  border-color: var(--line);
+  background: var(--bg-raised);
+  color: var(--text-1);
+}
+
+.tl-range-btn:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  color: var(--text-1);
+}
+
+.tl-range-caret {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-3);
+  transition: color 120ms ease, transform 120ms ease;
+}
+
+.tl-range-btn:hover .tl-range-caret,
+.tl-range-btn.on .tl-range-caret {
+  color: var(--text-2);
+}
+
+.tl-range-btn.on .tl-range-caret {
+  transform: rotate(180deg);
+}
+
+/* ── 弹层：Portal 到 body，开在按钮正上方（transform 把自己整体抬上去，不用先量高度）── */
+.dr-pop {
+  position: fixed;
+  z-index: 119; /* 高于面板 / 时间轴，低于 DatePicker 的 .date-pop(120) */
+  width: 252px;
+  transform: translateY(-100%);
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(18, 21, 26, 0.96);
+  backdrop-filter: var(--blur);
+  color: var(--text-1);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  font-size: var(--fs-body);
+}
+
+html:is([data-theme='light'], [data-theme='white']) .dr-pop {
+  background: #ffffff;
+  box-shadow: 0 16px 44px rgba(20, 30, 50, 0.18);
+}
+
+.dr-title {
+  margin: 1px 0 8px 2px;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+}
+
+.dr-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.dr-label {
+  flex: none;
+  /* 中文「起始日期」刚好 48px、英文 Start date 更宽 → 用 auto + min-width，两种语言都不裁字 */
+  width: auto;
+  min-width: 48px;
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+/* 弹层里的小号日期触发按钮（.date-trigger 默认 38px 占满整行） */
+.dr-field .date-trigger {
+  flex: 1;
+  width: auto;
+  height: 32px;
+  padding: 0 9px;
+  font-size: var(--fs-meta);
+}
+
+.dr-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* 弹层里的主/次按钮比面板里的小一号（全局 .primary / .ghost 是 34px） */
+.dr-btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: var(--fs-meta);
+}
+
+html:is([data-theme='light'], [data-theme='white']) .dr-btn.ghost {
+  background: transparent;
+}

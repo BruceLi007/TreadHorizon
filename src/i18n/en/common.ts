@@ -476,16 +476,15 @@ const dict: Dict = {
     'You are not signed in to the cloud yet — sign in to upload directly (Settings → Cloud account).',
   '这条分享已经出现在云端「设置 → 我的分享」里，可以在那里预览、设密码、撤销或删除。':
     'This share now appears in the cloud under Settings → My shares; preview it, set a password, revoke or delete it there.',
-  '选择封面': 'Choose cover',
-  '选择封面…': 'Choose cover…',
-  '每行张数': 'Photos per row',
-  '{n} 列': '{n} per row',
-  '每行 4 / 6 / 8 / 10 可切；点图片放大预览，选中一张作为分享封面。':
-    'Switch 4 / 6 / 8 / 10 per row; click a photo to preview, then pick one as the share cover.',
-  '点一下选中，双击放大': 'Click to select, double-click to enlarge',
-  '使用这张': 'Use this one',
-  '用这张做封面': 'Use as cover',
   '默认第一张': 'Defaults to the first photo',
+  '上传封面照片…': 'Upload a cover photo…',
+  '正在上传封面…': 'Uploading cover…',
+  '请先选择一个地点，再上传封面照片': 'Select a place first, then upload a cover photo.',
+  '上传封面失败：{msg}': 'Cover upload failed: {msg}',
+  '没有返回照片': 'no photo returned',
+  '图片': 'Images',
+  '封面从本地选一张照片，上传后会加到这个地点的照片里；默认打开「图片」文件夹。':
+    'Pick a local photo for the cover; it is added to this place’s photos. The Pictures folder opens by default.',
   '分享链接': 'Share links',
   '{n} 份': '{n} shares',
   '占用 {size} · {n} 份 · 打开 {views} 次 · 访客 {visitors} 人':

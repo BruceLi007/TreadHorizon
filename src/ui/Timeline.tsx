@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import CompanionFilter from './CompanionFilter';
 import CloseIcon from './CloseIcon';
+import DateRangePopover from './DateRangePopover';
 import { useT } from '../i18n';
 
 export interface RangeValue {
@@ -168,6 +169,8 @@ export default function Timeline({
   const [playing, setPlaying] = useState(false);
   const [gran, setGran] = useState<Granularity>('quarter');
   const [skipBlank, setSkipBlank] = useState(false);
+  /** 2026-12-02 D-573：区间弹层开着时时间轴保持不透明（弹层是 Portal，管不到 :has） */
+  const [rangeOpen, setRangeOpen] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
   const throttle = useRef<number | null>(null);
   const playTimer = useRef<number | null>(null);
@@ -311,6 +314,23 @@ export default function Timeline({
     onStep?.(moved);
   };
 
+  /** 2026-12-02 D-573：点区间按钮选好的区间，一次性应用（已由弹层夹到边界、排好先后） */
+  const applyRange = (f: string, tt: string) => {
+    stopPlay();
+    const fD = dayOf(f);
+    const tD = dayOf(tt);
+    setFromD(fD);
+    setToD(tD);
+    if (fD <= minD && tD >= maxD) onChange(null);
+    else onChange({ from: dateOf(fD), to: dateOf(tD) });
+  };
+
+  /** 「全部时间」：与右侧「全部」键同义 */
+  const clearRange = () => {
+    stopPlay();
+    onChange(null);
+  };
+
   const granLabel = t(GRANULARITIES.find((g) => g.key === gran)?.label ?? '');
 
   const leftPct = ((fromD - minD) / span) * 100;
@@ -323,15 +343,18 @@ export default function Timeline({
   const companionChipText = companions.slice(0, 2).join(t('、'));
   const companionMore = Math.max(0, companions.length - 2);
 
-  // 时间轴文字始终精确到「日」，无论跨度多长
-  const label = (day: number) => dateOf(day).replace(/-/g, '.');
-
   return (
-    <div className={active ? 'timeline active' : 'timeline'}>
+    <div className={active || rangeOpen ? 'timeline active' : 'timeline'}>
       <div className="tl-head">
-        <span className="tl-range">
-          {label(fromD)} – {label(toD)}
-        </span>
+        <DateRangePopover
+          from={dateOf(fromD)}
+          to={dateOf(toD)}
+          min={meta.first}
+          max={meta.last}
+          onApply={applyRange}
+          onClear={clearRange}
+          onOpenChange={setRangeOpen}
+        />
         {companions.length > 0 && (
           <button
             type="button"

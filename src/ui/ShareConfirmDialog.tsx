@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type ShareExportStatus } from '../lib/api';
 import { useT } from '../i18n';
 import CloseIcon from './CloseIcon';
-import CoverPicker from './CoverPicker';
 import './ShareSelection.css';
 
 interface Props {
   open: boolean;
   placeIds: string[];
   mediaIds: string[];
+  /** 2026-12-02：上传封面照片要落到的到访（第一张已选照片所在到访；没有照片时取第一个到访） */
+  coverVisitId?: string;
   counts: { places: number; visits: number; photos: number };
   range: { from: string; to: string } | null;
   displayName?: string;
@@ -51,6 +52,7 @@ export default function ShareConfirmDialog({
   open,
   placeIds,
   mediaIds,
+  coverVisitId,
   counts,
   range,
   displayName,
@@ -68,7 +70,11 @@ export default function ShareConfirmDialog({
   const [expiresIn, setExpiresIn] = useState('24h');
   const [title, setTitle] = useState('');
   const [coverId, setCoverId] = useState<string | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  /** 2026-12-02（用户要求）：封面改成上传本地照片；上传成功的照片也要并进本次分享的媒体列表 */
+  const [extraCoverIds, setExtraCoverIds] = useState<string[]>([]);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverErr, setCoverErr] = useState('');
+  const coverFileRef = useRef<HTMLInputElement | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<ShareExportStatus | null>(null);
   const [error, setError] = useState('');
@@ -106,7 +112,9 @@ export default function ShareConfirmDialog({
     setIncludeNotes(true);
     setIncludeCompanions(true);
     setCoverId(mediaIdsRef.current[0] || null);
-    setPickerOpen(false);
+    setExtraCoverIds([]);
+    setCoverBusy(false);
+    setCoverErr('');
     sharedRef.current = false;
   }, [open]);
 
@@ -173,6 +181,71 @@ export default function ShareConfirmDialog({
 
   if (!open) return null;
 
+  /**
+   * 2026-12-02（用户要求）：封面不再列出全部照片，改成「上传一张本地照片」。
+   * - 优先用 File System Access API，`startIn: 'pictures'` → 默认打开系统「图片」文件夹；
+   * - 不支持时退回 <input type=file>（浏览器会记住上次打开过的目录）。
+   */
+  const uploadCoverFile = async (file: File) => {
+    if (!coverVisitId) {
+      setCoverErr(t('请先选择一个地点，再上传封面照片'));
+      return;
+    }
+    setCoverBusy(true);
+    setCoverErr('');
+    try {
+      const res = await api.uploadOne(coverVisitId, file);
+      const id =
+        res.added?.[0]?.id ||
+        res.skipped?.find((s) => s.reason === 'duplicate' && s.mediaId)?.mediaId ||
+        '';
+      if (!id) {
+        setCoverErr(
+          t('上传封面失败：{msg}', {
+            msg: res.errors?.[0] || t('没有返回照片'),
+          })
+        );
+        return;
+      }
+      setCoverId(id);
+      setExtraCoverIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    } catch (e: any) {
+      setCoverErr(t('上传封面失败：{msg}', { msg: e?.message || String(e) }));
+    } finally {
+      setCoverBusy(false);
+    }
+  };
+
+  const pickCover = async () => {
+    if (!coverVisitId) {
+      setCoverErr(t('请先选择一个地点，再上传封面照片'));
+      return;
+    }
+    setCoverErr('');
+    const w = window as any;
+    if (typeof w.showOpenFilePicker === 'function') {
+      try {
+        const [handle] = await w.showOpenFilePicker({
+          multiple: false,
+          startIn: 'pictures',
+          types: [
+            {
+              description: t('图片'),
+              accept: { 'image/*': ['.jpg', '.jpeg', '.png', '.webp', '.heic', '.gif', '.bmp'] },
+            },
+          ],
+        });
+        const file: File = await handle.getFile();
+        await uploadCoverFile(file);
+        return;
+      } catch (e: any) {
+        if (e?.name === 'AbortError') return; // 用户取消
+        /* 其它错误（浏览器不支持 / 权限）→ 退回 input */
+      }
+    }
+    coverFileRef.current?.click();
+  };
+
   const begin = async () => {
     if (!cloudReady) {
       onNeedLogin();
@@ -183,7 +256,8 @@ export default function ShareConfirmDialog({
     try {
       const j = await api.startShareExport({
         placeIds,
-        mediaIds,
+        // 2026-12-02：上传的封面照片也要作为本次分享的媒体一起打包，否则服务端找不到封面
+        mediaIds: [...new Set([...mediaIds, ...extraCoverIds])],
         includeNotes,
         includeCompanions,
         title: title.trim(),
@@ -321,10 +395,30 @@ export default function ShareConfirmDialog({
               ) : (
                 <span className="share-cover-empty">{t('默认第一张')}</span>
               )}
-              <button type="button" className="ghost" onClick={() => setPickerOpen(true)}>
-                {t('选择封面…')}
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => void pickCover()}
+                disabled={coverBusy}
+              >
+                {coverBusy ? t('正在上传封面…') : t('上传封面照片…')}
               </button>
+              <input
+                ref={coverFileRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void uploadCoverFile(file);
+                }}
+              />
             </div>
+            <p className="share-note">
+              {t('封面从本地选一张照片，上传后会加到这个地点的照片里；默认打开「图片」文件夹。')}
+            </p>
+            {coverErr && <p className="share-warn">{coverErr}</p>}
 
             <div className="share-checks">
               <label>
@@ -470,14 +564,6 @@ export default function ShareConfirmDialog({
             </div>
           </>
         )}
-
-        <CoverPicker
-          open={pickerOpen}
-          mediaIds={mediaIds}
-          value={coverId}
-          onPick={(id) => setCoverId(id)}
-          onClose={() => setPickerOpen(false)}
-        />
       </div>
     </div>
   );
