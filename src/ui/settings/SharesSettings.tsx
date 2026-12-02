@@ -6,6 +6,16 @@ import '../ShareSelection.css';
 
 const COLLAPSED = 3;
 
+/** 有效期档位（与上传弹窗 / 服务端 EXPIRY_MS 同口径） */
+const EXPIRY_OPTIONS: { id: string; label: string }[] = [
+  { id: '1h', label: '1 小时' },
+  { id: '24h', label: '24 小时' },
+  { id: '7d', label: '7 天' },
+  { id: 'forever', label: '不限时' },
+];
+const EXPIRY_HOURS_MIN = 1;
+const EXPIRY_HOURS_MAX = 8760;
+
 const pad = (n: number) => String(n).padStart(2, '0');
 const fmtTime = (ms: number | null) => {
   if (ms == null) return '';
@@ -77,6 +87,10 @@ export default function SharesSettings() {
   const [hint, setHint] = useState('');
   /** 设密码弹窗：{ id, value }；value 为空 = 清除密码（公开） */
   const [pw, setPw] = useState<{ id: string; value: string } | null>(null);
+  /** 改有效期弹窗（2026-12-02 D-576）：mode = 1h/24h/7d/forever/custom；hours 只在 custom 用 */
+  const [exp, setExp] = useState<{ id: string; status: string; mode: string; hours: string } | null>(
+    null
+  );
 
   const load = useCallback(async () => {
     try {
@@ -138,6 +152,30 @@ export default function SharesSettings() {
     await run(pw.id, async () => {
       await api.setSharePassword(pw.id, pw.value);
       setPw(null);
+    });
+  };
+
+  /** 保存新的有效期（D-576）：从「现在」起算，和服务端导入口径一致 */
+  const saveExpiry = async () => {
+    if (!exp) return;
+    const hours = Number(exp.hours);
+    if (
+      exp.mode === 'custom' &&
+      (!Number.isFinite(hours) || hours < EXPIRY_HOURS_MIN || hours > EXPIRY_HOURS_MAX)
+    ) {
+      setError(t('自定义时效需要在 1–8760 小时之间'));
+      return;
+    }
+    await run(exp.id, async () => {
+      await api.setShareExpiry(
+        exp.id,
+        exp.mode === 'custom'
+          ? { expiresIn: 'custom', expiresHours: hours }
+          : { expiresIn: exp.mode }
+      );
+      setExp(null);
+      setHint(t('有效期已更新'));
+      window.setTimeout(() => setHint(''), 6000);
     });
   };
 
@@ -255,17 +293,29 @@ export default function SharesSettings() {
                       </button>
                     </>
                   )}
-                  {(r.status === 'revoked' || r.status === 'expired') && (
-                    <button
-                      type="button"
-                      className="ghost"
-                      disabled={busy || r.status === 'expired'}
-                      title={r.status === 'expired' ? t('已过期，不能重新上线') : undefined}
-                      onClick={() => void run(r.id, () => api.onlineShare(r.id))}
-                    >
-                      {t('重新上线')}
-                    </button>
-                  )}
+                  {(r.status === 'revoked' || r.status === 'expired') &&
+                    (r.status === 'expired' || (r.expiresAt != null && r.expiresAt <= Date.now()) ? (
+                      <button
+                        type="button"
+                        className="ghost"
+                        disabled={busy}
+                        title={t('已过期：点这里把到期时间改到未来就能恢复')}
+                        onClick={() =>
+                          setExp({ id: r.id, status: r.status, mode: '24h', hours: '24' })
+                        }
+                      >
+                        {t('改有效期')}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ghost"
+                        disabled={busy}
+                        onClick={() => void run(r.id, () => api.onlineShare(r.id))}
+                      >
+                        {t('重新上线')}
+                      </button>
+                    ))}
                   <button
                     type="button"
                     className="ghost"
@@ -290,6 +340,15 @@ export default function SharesSettings() {
                   {' · '}
                   {formatBytes(r.bytes)}
                   {r.hasSecret ? ` · ${t('含秘密基地')}` : ''}
+                  <button
+                    type="button"
+                    className="myshare-expiry-btn"
+                    onClick={() =>
+                      setExp({ id: r.id, status: r.status, mode: '24h', hours: '24' })
+                    }
+                  >
+                    {t('改有效期')}
+                  </button>
                 </p>
               )}
             </div>
@@ -342,6 +401,63 @@ export default function SharesSettings() {
                 {t('取消')}
               </button>
               <button type="button" className="primary" onClick={() => void savePassword()}>
+                {t('保存')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2026-12-02 D-576：修改单份分享的有效期（从「现在」起算，可续期已过期的分享） */}
+      {exp && (
+        <div className="share-modal-mask" role="dialog" aria-modal="true" onClick={() => setExp(null)}>
+          <div className="share-modal" onClick={(e) => e.stopPropagation()}>
+            <h2>{t('修改有效期')}</h2>
+            <p className="share-note">
+              {t('新的有效期从现在开始算；已过期的分享改到未来就能恢复访问。')}
+            </p>
+            <label className="share-field">
+              <span>{t('有效期')}</span>
+              <select value={exp.mode} onChange={(e) => setExp({ ...exp, mode: e.target.value })}>
+                {EXPIRY_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {t(o.label)}
+                  </option>
+                ))}
+                <option value="custom">{t('自定义（小时）')}</option>
+              </select>
+            </label>
+            {exp.mode === 'custom' && (
+              <label className="share-field">
+                <span>{t('小时数（1–8760）')}</span>
+                <input
+                  type="number"
+                  min={EXPIRY_HOURS_MIN}
+                  max={EXPIRY_HOURS_MAX}
+                  value={exp.hours}
+                  autoFocus
+                  onChange={(e) => setExp({ ...exp, hours: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void saveExpiry();
+                  }}
+                />
+              </label>
+            )}
+            {exp.status === 'revoked' && (
+              <p className="share-note">
+                {t('这份分享当前是「已撤销」，保存后还要点「重新上线」才能访问。')}
+              </p>
+            )}
+            {exp.status === 'expired' && (
+              <p className="share-note">
+                {t('这份分享已经过期：保存到未来时间后会立刻恢复可用，照片不用重新上传。')}
+              </p>
+            )}
+            <div className="share-modal-actions">
+              <button type="button" className="ghost" onClick={() => setExp(null)}>
+                {t('取消')}
+              </button>
+              <button type="button" className="primary" onClick={() => void saveExpiry()}>
                 {t('保存')}
               </button>
             </div>

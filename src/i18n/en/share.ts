@@ -105,6 +105,21 @@ const dict: Dict = {
   '长期有效': 'No expiry',
   '分享占用 {size} · {n} 份 · 被打开 {views} 次 · 独立访客 {visitors} 人':
     'Shares use {size} · {n} links · {views} opens · {visitors} unique visitors',
+  // 2026-12-02 D-576：我的分享 → 修改单份分享的有效期
+  '改有效期': 'Change expiry',
+  '修改有效期': 'Change expiry',
+  '自定义（小时）': 'Custom (hours)',
+  '小时数（1–8760）': 'Hours (1–8760)',
+  '自定义时效需要在 1–8760 小时之间': 'Custom expiry must be between 1 and 8760 hours',
+  '新的有效期从现在开始算；已过期的分享改到未来就能恢复访问。':
+    'The new expiry counts from now; setting a future time makes an expired share accessible again.',
+  '这份分享当前是「已撤销」，保存后还要点「重新上线」才能访问。':
+    'This share is currently revoked — click “Bring back online” after saving to make it accessible.',
+  '这份分享已经过期：保存到未来时间后会立刻恢复可用，照片不用重新上传。':
+    'This share has expired: a future time restores it immediately — the photos are still there, no re-upload needed.',
+  '有效期已更新': 'Expiry updated',
+  '已过期：点这里把到期时间改到未来就能恢复':
+    'Expired: set a future expiry time to restore it',
 };
 
 export default dict;

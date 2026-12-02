@@ -967,6 +967,20 @@ export const api = {
       body: JSON.stringify({ password }),
     }).then((r) => json<{ ok: boolean; hasPassword: boolean }>(r)),
 
+  /**
+   * 修改分享有效期（2026-12-02 D-576）：口径与导入一致，从「现在」起算。
+   * `expiresIn` = 1h / 24h / 7d / forever / custom（custom 时带 expiresHours，1–8760）。
+   * 已过期但没删的分享改到未来会立刻恢复可用；已撤销的仍保持 revoked。
+   */
+  setShareExpiry: (id: string, fields: { expiresIn: string; expiresHours?: number }) =>
+    fetch(`/api/shares/${encodeURIComponent(id)}/expires`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(fields),
+    }).then((r) =>
+      json<{ ok: boolean; id: string; expiresAt: number | null; status: string }>(r)
+    ),
+
   /** 账号看自己分享的封面（带登录态，密码分享也能看） */
   shareCoverUrl: (id: string, v?: number | null) =>
     `/api/shares/${encodeURIComponent(id)}/cover${v ? `?v=${v}` : ''}`,

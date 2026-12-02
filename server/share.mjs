@@ -2,7 +2,8 @@
  * 分享功能（F-SHR-01 / 2026-11-14 D-416，v1.2.0）—— 服务端：
  * - 导入分享包（multipart）：十道校验 → data/shares/<userId>/<shareId>/ → DB；
  * - 公开只读接口：GET /api/share/:token、POST .../unlock、GET .../media/:file；
- * - 账号接口：GET /api/shares、DELETE /api/shares/:id、GET /api/shares/usage；
+ * - 账号接口：GET /api/shares、DELETE /api/shares/:id、GET /api/shares/usage、
+ *   POST /api/shares/:id/expires（2026-12-02 D-576 改有效期）；
  * - 统计：打开次数 + 独立访客（匿名 cookie HMAC 去重，不存 IP / UA / 原始访客 id）；
  * - 时效：1h / 24h / 7d / 不限时（expires_at = NULL）；到期 / 撤销 → 立刻删媒体目录与访客行，
  *   行只留 7 天做 410 墓碑（purged_at），之后删行；
@@ -771,6 +772,38 @@ export async function registerShareRoutes(app) {
     }
     db.prepare('UPDATE share SET revoked_at = NULL WHERE id = ?').run(row.id);
     return { ok: true, id: row.id, status: 'ok' };
+  });
+
+  /**
+   * 账号：修改有效期（2026-12-02 D-576）。
+   * - 时效口径与导入一致：1h / 24h / 7d / forever / custom（1–8760 小时），**从「现在」起算**（不是从创建时间）；
+   * - 已过期但没删的分享（D-524 起过期不删媒体）改到未来时间 → 立即恢复可用，相当于「续期」；
+   * - 已撤销的分享只改有效期，仍保持 revoked（要再点「重新上线」）；回收站里的不允许改。
+   */
+  app.post('/api/shares/:id/expires', async (req, reply) => {
+    const owner = req.authUser?.id;
+    if (!owner) return reply.code(401).send({ error: '请先登录' });
+    const row = findShareById(req.params.id);
+    if (!row || row.user_id !== owner) return reply.code(404).send({ error: '分享不存在' });
+    if (row.deleted_at) return reply.code(400).send({ error: '回收站里的分享不能改有效期，请先恢复' });
+    const expiresIn = String(req.body?.expiresIn || '').trim().toLowerCase();
+    let expiresAt;
+    if (expiresIn === 'custom') {
+      const hours = Number(req.body?.expiresHours);
+      if (!Number.isFinite(hours) || hours < 1 || hours > 8760) {
+        return reply.code(400).send({ error: '自定义时效需要在 1–8760 小时之间' });
+      }
+      expiresAt = now() + Math.round(hours * 3600_000);
+    } else if (expiresIn === 'forever') {
+      expiresAt = null;
+    } else if (expiresIn in EXPIRY_MS) {
+      expiresAt = now() + EXPIRY_MS[expiresIn];
+    } else {
+      return reply.code(400).send({ error: '时效只能是 1h / 24h / 7d / forever，或自定义小时数' });
+    }
+    db.prepare('UPDATE share SET expires_at = ? WHERE id = ?').run(expiresAt, row.id);
+    const fresh = findShareById(row.id);
+    return { ok: true, id: row.id, expiresAt, status: shareStatus(fresh) };
   });
 
   /** 账号：删除 = 移进分享回收站（链接立即失效，媒体保留，可恢复） */

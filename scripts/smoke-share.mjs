@@ -8,7 +8,8 @@
  *
  * 覆盖：鉴权白名单 / 邀请码注册 / 导入十道校验 / 公开三接口 / 密码解锁 / 秘密基地剔除 /
  * 家与离家距离 / 打开次数 + 独立访客 / 不限时 / 到期删除 + 7 天墓碑 / 撤销 / 跨账号隔离 /
- * 配额 / 分享份数上限 / 禁用账号 / 重启清理 / 备份包不含 shares。
+ * 配额 / 分享份数上限 / 禁用账号 / 重启清理 / 备份包不含 shares / 修改有效期（D-576：改档位、
+ * 不限时、自定义 1–8760、越权 404、过期续期、撤销不自动上线、回收站 400）。
  * （P4 本地导出相关断言在导出接口实现后追加。）
  */
 import { spawn } from 'node:child_process';
@@ -765,6 +766,70 @@ try {
   eq('C 仍可访问', (await req('/api/share/' + tokenFrom(isoC))).status, 200);
   const usageU1 = await req('/api/shares/usage', { jar: u1 });
   check('u1 配额只算存活分享', usageU1.body.sharesBytes > 0 && usageU1.body.shareCount > 0);
+
+  section('15) 修改有效期（D-576）');
+  const DAY = 24 * 3600 * 1000;
+  const near = (a, b, tol = 120_000) => Number.isFinite(Number(a)) && Math.abs(Number(a) - Number(b)) <= tol;
+  const pX = await makePhoto('mX');
+  const impX = await importZip(
+    u1,
+    await makeZip(tmp, 'expiry-edit', buildManifest({ places: [placeOf({ id: 'pX', mediaIds: ['mX'] })], photos: [pX] }), [pX])
+  );
+  const tokenX = tokenFrom(impX);
+  const expUrl = '/api/shares/' + impX.body.id + '/expires';
+
+  const e7 = await postJson(expUrl, { expiresIn: '7d' }, { jar: u1 });
+  eq('改为 7 天 → 200', e7.status, 200);
+  check('7 天到期时间 ≈ now + 7d', near(e7.body?.expiresAt, Date.now() + 7 * DAY), String(e7.body?.expiresAt));
+  const row7 = (await req('/api/shares', { jar: u1 })).body.items.find((x) => x.id === impX.body.id);
+  check('列表里 expiresAt 已同步', row7?.expiresAt === e7.body?.expiresAt);
+  eq('改完仍是有效状态', row7?.status, 'ok');
+  eq('链接仍可访问', (await req('/api/share/' + tokenX)).status, 200);
+
+  const eForever = await postJson(expUrl, { expiresIn: 'forever' }, { jar: u1 });
+  eq('改为不限时 → expiresAt = null', eForever.body?.expiresAt, null);
+
+  const eCustom = await postJson(expUrl, { expiresIn: 'custom', expiresHours: 2 }, { jar: u1 });
+  eq('自定义 2 小时 → 200', eCustom.status, 200);
+  check('2 小时到期时间 ≈ now + 2h', near(eCustom.body?.expiresAt, Date.now() + 2 * 3600_000), String(eCustom.body?.expiresAt));
+
+  eq('自定义 0 小时 → 400', (await postJson(expUrl, { expiresIn: 'custom', expiresHours: 0 }, { jar: u1 })).status, 400);
+  eq('自定义 9000 小时 → 400', (await postJson(expUrl, { expiresIn: 'custom', expiresHours: 9000 }, { jar: u1 })).status, 400);
+  eq('未知时效 30d → 400', (await postJson(expUrl, { expiresIn: '30d' }, { jar: u1 })).status, 400);
+  eq('越权改（u3 改 u1）→ 404', (await postJson(expUrl, { expiresIn: '7d' }, { jar: u3 })).status, 404);
+
+  // 已过期 → 续期后立刻恢复（D-524 起过期不删媒体）
+  const pY = await makePhoto('mY');
+  const impY = await importZip(
+    u1,
+    await makeZip(tmp, 'expiry-renew', buildManifest({ places: [placeOf({ id: 'pY', mediaIds: ['mY'] })], photos: [pY] }), [pY])
+  );
+  const tokenY = tokenFrom(impY);
+  withDb((db) => db.prepare('UPDATE share SET expires_at = ? WHERE id = ?').run(Date.now() - 1000, impY.body.id));
+  eq('过期后 GET → 410（续期前）', (await req('/api/share/' + tokenY)).status, 410);
+  const renew = await postJson('/api/shares/' + impY.body.id + '/expires', { expiresIn: '1h' }, { jar: u1 });
+  eq('过期分享续期 → 200', renew.status, 200);
+  eq('续期后状态 ok', renew.body?.status, 'ok');
+  eq('续期后 GET → 200', (await req('/api/share/' + tokenY)).status, 200);
+
+  // 已撤销 → 只改有效期，不自动上线
+  const pZ = await makePhoto('mZ');
+  const impZ = await importZip(
+    u1,
+    await makeZip(tmp, 'expiry-revoked', buildManifest({ places: [placeOf({ id: 'pZ', mediaIds: ['mZ'] })], photos: [pZ] }), [pZ])
+  );
+  const tokenZ = tokenFrom(impZ);
+  eq('撤销 Z → 200', (await postJson('/api/shares/' + impZ.body.id + '/revoke', {}, { jar: u1 })).status, 200);
+  const rZ = await postJson('/api/shares/' + impZ.body.id + '/expires', { expiresIn: '7d' }, { jar: u1 });
+  eq('撤销的分享改有效期 → 200', rZ.status, 200);
+  eq('改完仍是 revoked（不自动上线）', rZ.body?.status, 'revoked');
+  eq('撤销态仍 410', (await req('/api/share/' + tokenZ)).status, 410);
+  eq('之后手动上线 → 200', (await postJson('/api/shares/' + impZ.body.id + '/online', {}, { jar: u1 })).status, 200);
+  eq('上线后 GET → 200', (await req('/api/share/' + tokenZ)).status, 200);
+
+  // 回收站里的分享不能改
+  eq('删除 X 进回收站 → 200', (await del('/api/shares/' + impX.body.id, { jar: u1 })).status, 200);
+  eq('回收站里的分享改有效期 → 400', (await postJson(expUrl, { expiresIn: '7d' }, { jar: u1 })).status, 400);
 } catch (e) {
   console.error('\n💥', e?.stack || e);
   console.error('\n服务日志（末尾）：\n' + readLogs().slice(-4000));
