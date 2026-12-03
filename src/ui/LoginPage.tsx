@@ -190,7 +190,7 @@ export default function LoginPage({ onLoggedIn, slogan, skyMode, demo }: Props) 
             )}
             <p className="login-demo-note">
               {demo.url
-                ? t('只读分享页，不用登录、不用装应用；维护者请用下方账号密码登录。')
+                ? t('无需密码，只能浏览，不能修改；')
                 : t('无需密码，只能浏览；维护者请用下方账号密码登录。')}
             </p>
             {demoError && (
