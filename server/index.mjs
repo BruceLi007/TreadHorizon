@@ -939,11 +939,16 @@ function requireAdmin(req, reply) {
 
 /**
  * 只读样板展示的入口信息（2026-11-09 D-335，用户要求「云端版当样板展示窗口」）：
- * 仅 AUTH_MODE=multi + 配置了 DEMO_USERNAME、且该账号存在 / 启用 / 是普通用户时开放。
- * 返回给登录页决定是否显示「浏览样板展示（只读）」按钮；不泄露密码。
+ * - 2026-12-03（用户要求）：优先用 `DEMO_SHARE_URL` —— 入口直接打开某个分享链接（只读分享页），
+ *   此时不再需要样板账号 / 只读会话；返回 `{ enabled, url }`，前端渲染成链接；
+ * - 否则回落到旧路径：`DEMO_USERNAME` 指向的账号存在 / 启用 / 是普通用户时开放只读会话。
+ * 返回给登录页决定是否显示入口；不泄露密码。
  */
 function demoShowcaseInfo() {
-  if (CONFIG.authMode !== 'multi' || !CONFIG.demoUsername) return undefined;
+  if (CONFIG.authMode !== 'multi') return undefined;
+  const shareUrl = String(CONFIG.demoShareUrl || '').trim();
+  if (shareUrl) return { enabled: true, url: shareUrl };
+  if (!CONFIG.demoUsername) return undefined;
   const row = findUserByUsername(CONFIG.demoUsername);
   if (!row || row.status !== 'active' || row.role !== 'user') return undefined;
   return { enabled: true, displayName: row.display_name || row.username };

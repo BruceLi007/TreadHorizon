@@ -242,6 +242,10 @@ const dict: Dict = {
   '无需密码，只能浏览；维护者请用下方账号密码登录。':
     'No password needed — browse only. Maintainers: sign in with the account below.',
   '进入样板展示中…': 'Entering the demo…',
+  // 2026-12-03：入口改成直接打开「我的分享」链接
+  '看看我的足迹分享（只读）': 'View my travel shares (read-only)',
+  '只读分享页，不用登录、不用装应用；维护者请用下方账号密码登录。':
+    'A read-only share page — no sign-in or app needed. Maintainers: sign in with the account below.',
   '样板展示 · 只读': 'Demo · Read-only',
   '退出': 'Exit',
   '秘密基地内容不对访客展示': 'Secret spot content is hidden from visitors.',

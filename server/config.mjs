@@ -287,6 +287,17 @@ export const CONFIG = {
    */
   demoUsername: typeof env.DEMO_USERNAME === 'string' ? env.DEMO_USERNAME.trim() : '',
   /**
+   * 2026-12-03（用户要求「样板间改成我分享的链接」）：配置 `DEMO_SHARE_URL` 后，登录页那个入口
+   * 直接变成**打开这个分享链接**（只读分享页，不再创建样板账号的只读会话）。
+   * 支持 `https://…/s/<token>` 或站内 `/s/<token>`；留空则回落到旧的 DEMO_USERNAME 只读会话。
+   */
+  demoShareUrl: (() => {
+    const raw = typeof env.DEMO_SHARE_URL === 'string' ? env.DEMO_SHARE_URL.trim() : '';
+    if (!raw) return '';
+    if (raw.startsWith('/s/') || /^https?:\/\//i.test(raw)) return raw;
+    return '';
+  })(),
+  /**
    * 分享链接基座（2026-11-14 D-416）：优先用部署配置 PUBLIC_BASE_URL（如 http://60.205.95.110:8080），
    * 留空则按请求协议 + Host 自动拼（Fastify trustProxy 已开，反代后可取真实域名）。
    * 代码不写死端口 / 域名。

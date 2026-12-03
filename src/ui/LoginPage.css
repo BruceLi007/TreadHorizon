@@ -831,6 +831,15 @@ html[data-sky='night'] .login-page .login-card {
   transform: translateY(-1px);
 }
 
+/* 2026-12-03：入口也可能是个链接（DEMO_SHARE_URL → 打开只读分享页），<a> 要补按钮的盒模型 */
+a.login-demo-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+
 .login-demo-btn:disabled {
   opacity: 0.6;
   cursor: default;

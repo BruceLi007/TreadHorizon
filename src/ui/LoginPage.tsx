@@ -25,11 +25,11 @@ interface Props {
    */
   skyMode?: SkyMode;
   /**
-   * 只读样板展示入口（2026-11-09 D-335，用户要求「云端版当样板展示窗口」）：
-   * App 从 /api/auth/me 拿到；enabled 时登录卡显示「浏览样板展示（只读）」按钮，
-   * 访客无需密码进入只读会话（不能打点 / 上传 / 删除；维护者仍用下方账号密码登录）。
+   * 只读入口（2026-11-09 D-335，用户要求「云端版当样板展示窗口」）：
+   * - 有 `url` 时（2026-12-03 用户要求「样板间改成我分享的链接」）：入口就是个链接，打开只读分享页；
+   * - 否则（旧口径）：访客无需密码进入样板账号的只读会话（不能打点 / 上传 / 删除；维护者仍用下方账号密码登录）。
    */
-  demo?: { enabled: boolean; displayName?: string };
+  demo?: { enabled: boolean; displayName?: string; url?: string };
 }
 
 /**
@@ -170,19 +170,28 @@ export default function LoginPage({ onLoggedIn, slogan, skyMode, demo }: Props) 
 
         {/* 2026-12-01（用户要求）：删掉「登录你的账号… / 用一个邀请码创建账号…」这段引导语，卡片更矮 */}
 
-        {/* 2026-11-09 D-335（用户要求）：云端版只读样板展示入口——访客无需密码，进入后只能浏览 */}
+        {/* 2026-11-09 D-335（用户要求）：云端版只读入口——访客无需密码，进入后只能浏览；
+            2026-12-03（用户要求）：配置了 DEMO_SHARE_URL 时改成直接打开「我的分享」链接 */}
         {mode === 'login' && demo?.enabled && (
           <div className="login-demo">
-            <button
-              type="button"
-              className="login-demo-btn"
-              onClick={() => void enterDemo()}
-              disabled={demoBusy || busy}
-            >
-              {demoBusy ? t('进入样板展示中…') : t('浏览样板展示（只读）')}
-            </button>
+            {demo.url ? (
+              <a className="login-demo-btn login-demo-link" href={demo.url} target="_blank" rel="noreferrer">
+                {t('看看我的足迹分享（只读）')}
+              </a>
+            ) : (
+              <button
+                type="button"
+                className="login-demo-btn"
+                onClick={() => void enterDemo()}
+                disabled={demoBusy || busy}
+              >
+                {demoBusy ? t('进入样板展示中…') : t('浏览样板展示（只读）')}
+              </button>
+            )}
             <p className="login-demo-note">
-              {t('无需密码，只能浏览；维护者请用下方账号密码登录。')}
+              {demo.url
+                ? t('只读分享页，不用登录、不用装应用；维护者请用下方账号密码登录。')
+                : t('无需密码，只能浏览；维护者请用下方账号密码登录。')}
             </p>
             {demoError && (
               <div className="login-error" role="alert">
