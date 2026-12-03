@@ -174,6 +174,12 @@ export default function Timeline({
   const trackRef = useRef<HTMLDivElement>(null);
   const throttle = useRef<number | null>(null);
   const playTimer = useRef<number | null>(null);
+  /**
+   * 2026-12-03 D-582（用户反馈）：播放以前固定「从最早一天推到最晚一天」，把用户选的区间冲掉了。
+   * 现在播放只在**当前区间** [start, end] 里推演：起点用区间起点、终点用区间终点；
+   * 没筛选时 start=min、end=max，行为与旧版一致。
+   */
+  const playRange = useRef<{ start: number; end: number } | null>(null);
 
   /** 2026-11-15 D-457（用户要求）：把时间轴实际高度写进 --tl-h，
       手机上四个大框的底边用它钉在时间轴上方 20px（时间轴自身距屏幕底 30px）。 */
@@ -225,27 +231,34 @@ export default function Timeline({
     setPlaying(false);
     if (playTimer.current) window.clearInterval(playTimer.current);
     playTimer.current = null;
+    playRange.current = null;
   };
 
   useEffect(() => () => stopPlay(), []);
 
-  // 播放：按当前粒度推进；开了「跳空白」时，整格空白就直接跳到下一个到访日
+  // 播放：按当前粒度推进；开了「跳空白」时，整格空白就直接跳到下一个到访日。
+  // 2026-12-03 D-582：推进范围 = 播放开始时锁定的当前区间（不再固定 minD→maxD）。
   useEffect(() => {
     if (!playing) return;
     const useSkip = skipBlank && eventDays.length > 0;
     const tickMs = useSkip ? 420 : TICK[gran];
+    const { start, end } = playRange.current ?? { start: minD, end: maxD };
+    // 区间正好是「全量」时，播完仍回落 onChange(null)，与旧行为一致
+    const fullRange = start <= minD && end >= maxD;
     playTimer.current = window.setInterval(() => {
       setToD((cur) => {
         const next = useSkip
-          ? nextStepDay(cur, gran, eventDays, maxD)
-          : Math.min(maxD, stepDay(cur, gran));
-        setFromD(minD);
-        if (next >= maxD) {
+          ? nextStepDay(cur, gran, eventDays, end)
+          : Math.min(end, stepDay(cur, gran));
+        if (next >= end) {
           setPlaying(false);
           if (playTimer.current) window.clearInterval(playTimer.current);
           playTimer.current = null;
+          playRange.current = null;
+          onChange(fullRange ? null : { from: dateOf(start), to: dateOf(end) });
+          return end;
         }
-        onChange(next >= maxD ? null : { from: dateOf(minD), to: dateOf(next) });
+        onChange({ from: dateOf(start), to: dateOf(next) });
         return next;
       });
     }, tickMs);
@@ -430,8 +443,9 @@ export default function Timeline({
               stopPlay();
               return;
             }
-            setFromD(minD);
-            setToD(minD);
+            // 2026-12-03 D-582：只推演「当前选区」——起点锁在区间起点，终点锁在区间终点
+            playRange.current = { start: fromD, end: toD };
+            setToD(fromD);
             setPlaying(true);
           }}
           title={
