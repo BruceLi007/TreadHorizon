@@ -1,7 +1,7 @@
 {
   "name": "tread-horizon",
   "private": true,
-  "version": "2.0.26",
+  "version": "2.0.27",
   "type": "module",
   "description": "Tread Horizon · 个人旅行足迹地图 —— 步履踏向山海天地，在天地图上记录去过的地方和照片",
   "license": "MIT",
@@ -31,6 +31,7 @@
     "purge:media": "node scripts/purge-deleted-media.mjs",
     "reorg:media": "node scripts/reorganize-media.mjs",
     "smoke:m4": "node scripts/smoke-m4-backup.mjs",
+    "test:zip-emfile": "node scripts/test-zip-emfile.mjs",
     "smoke:settings": "node scripts/smoke-settings.mjs",
     "smoke:auth": "node scripts/smoke-auth.mjs",
     "smoke:multiuser": "node scripts/smoke-multiuser.mjs",

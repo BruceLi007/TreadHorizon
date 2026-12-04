@@ -835,6 +835,7 @@ const run = async () => {
       places: 2,
       visits: 0,
       media: 1,
+      shares: 0,
     });
     const beforeRestoreStatus = await getJson('/api/backup/status');
     const beforeRestoreSnooze = await postJson('/api/backup/snooze', { days: 2 });
@@ -894,6 +895,7 @@ const run = async () => {
       places: 1,
       visits: 0,
       media: 1,
+      shares: 0,
     });
     const tl = await getJson('/api/timeline');
     eq('时间轴首末日期恢复正确', { first: tl.first, last: tl.last }, {
@@ -1548,6 +1550,38 @@ const run = async () => {
     eq('真实 data/config.json 未变', realSigAfter.config, realSig.config);
     eq('真实 .dev-media 未变（文件数+字节）', realSigAfter.devMedia, realSig.devMedia);
     check('服务日志无未捕获异常', !/UnhandledPromiseRejection|Unhandled 'error' event/.test(readLogs()));
+
+    // ═════════════ 19b) 大量小文件导出不崩进程（EMFILE 回归，2026-12-05） ═════════════
+    section('19b) 大量小文件导出：EMFILE 不再让服务进程退出');
+    {
+      const bulkDir = join(tmp, 'emfile-bulk');
+      const N = Number(process.env.SMOKE_EMFILE_FILES || 12_000);
+      mkdirSync(bulkDir, { recursive: true });
+      const bulkFiles = [];
+      for (let i = 0; i < N; i++) {
+        const p = join(bulkDir, `f${i}.webp`);
+        writeFileSync(p, Buffer.alloc(128, i % 251));
+        bulkFiles.push(p);
+      }
+      const { writeZip, scanZip } = await import('../server/zip.mjs');
+      const bulkZip = join(tmp, 'emfile-bulk.zip');
+      const bulkRes = await writeZip(
+        bulkZip,
+        bulkFiles.map((p, i) => ({ name: `thumbs/f${i}.webp`, path: p, compress: i % 2 === 0 }))
+      );
+      check(
+        `${N} 个文件导出完成（旧实现一次性开流必 EMFILE）`,
+        bulkRes.filesDone === N,
+        `filesDone=${bulkRes.filesDone}`
+      );
+      const bulkScan = await scanZip(bulkZip);
+      eq('导出 zip 条目数正确', bulkScan.names.length, N);
+      const health = await getJson('/api/health');
+      check('导出后服务仍在线（/api/health）', !!health && health.ok !== false);
+      check('服务日志没有 EMFILE', !/EMFILE/.test(readLogs()));
+      rmSync(bulkDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      rmSync(bulkZip, { force: true });
+    }
 
     console.log('\n' + '─'.repeat(68));
     console.log(`通过 ${pass} 项，失败 ${fail} 项 ${fail === 0 ? '✅' : '❌'}`);

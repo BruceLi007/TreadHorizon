@@ -101,6 +101,26 @@ export async function writeZip(zipPath, entries, opts = {}) {
   await mkdir(dirname(zipPath), { recursive: true });
   const zip = new ZipFile();
   const streams = [];
+  let abortError = null;
+  /**
+   * 2026-12-05 修复（EMFILE）：单个文件读取出错时不能让它变成未处理的 stream 'error'
+   * —— 那会直接让整个服务进程退出（导出素材/缩略图时服务"消失"、前端报"无法连接后端服务"）。
+   * 统一记下第一个错误并销毁 zip 输出流，让 pipeline 以这个错误 reject。
+   */
+  const abort = (err) => {
+    if (abortError) return;
+    abortError =
+      err instanceof ZipCanceledError
+        ? err
+        : err instanceof ZipError
+          ? err
+          : new ZipError(`读取文件失败：${err?.message || err}`);
+    try {
+      zip.outputStream.destroy(abortError);
+    } catch {
+      /* ignore */
+    }
+  };
   try {
     for (const e of entries) {
       checkCancel();
@@ -116,22 +136,40 @@ export async function writeZip(zipPath, entries, opts = {}) {
           throw new ZipError(`读取文件失败（${e.name}）：${err?.message || err}`);
         }
         if (e.compress === false) options.size = size;
-        const src = createReadStream(e.path);
-        const counter = new Transform({
-          transform(chunk, _enc, cb) {
-            if (shouldCancel && shouldCancel()) return cb(new ZipCanceledError());
-            bytesDone += chunk.length;
+        /**
+         * 2026-12-05 修复 EMFILE：改用 yazl 的 addReadStreamLazy 惰性打开文件流。
+         * 旧实现一次性给上万个文件 createReadStream，Windows 上句柄耗尽（EMFILE）后
+         * 未处理的 stream 'error' 直接让进程退出（导出素材/缩略图时服务消失）。
+         * 惰性方式：yazl 按顺序消费到该条目时才 open 文件，同一时刻只占 1~2 个句柄。
+         */
+        zip.addReadStreamLazy(e.name, options, (cb) => {
+          if (abortError) return cb(abortError);
+          let src;
+          try {
+            src = createReadStream(e.path);
+          } catch (err) {
+            return cb(new ZipError(`读取文件失败（${e.name}）：${err?.message || err}`));
+          }
+          const counter = new Transform({
+            transform(chunk, _enc, done) {
+              if (shouldCancel && shouldCancel()) return done(new ZipCanceledError());
+              bytesDone += chunk.length;
+              report();
+              done(null, chunk);
+            },
+          });
+          counter.once('end', () => {
+            filesDone += 1;
             report();
-            cb(null, chunk);
-          },
+          });
+          src.once('error', (err) => {
+            counter.destroy();
+            abort(err);
+          });
+          counter.once('error', (err) => abort(err));
+          streams.push(src, counter);
+          cb(null, src.pipe(counter));
         });
-        counter.once('end', () => {
-          filesDone += 1;
-          report();
-        });
-        src.once('error', (err) => counter.destroy(err));
-        streams.push(src, counter);
-        zip.addReadStream(src.pipe(counter), e.name, options);
       } else {
         const data = Buffer.isBuffer(e.data) ? e.data : Buffer.from(e.data ?? '');
         zip.addBuffer(data, e.name, options);
@@ -147,6 +185,13 @@ export async function writeZip(zipPath, entries, opts = {}) {
       out.once('error', rej);
       zip.once('error', rej);
     });
+    zip.once('error', (err) => {
+      try {
+        zip.outputStream.destroy(err);
+      } catch {
+        /* ignore */
+      }
+    });
     zip.end();
     try {
       await pipeline(zip.outputStream, out);
@@ -154,6 +199,7 @@ export async function writeZip(zipPath, entries, opts = {}) {
       // 无论成功还是中断，都收掉 closed 的 rejection，避免 unhandled rejection
       await closed.catch(() => {});
     }
+    if (abortError) throw abortError;
     return { size: statSync(zipPath).size, bytesDone, filesDone };
   } finally {
     for (const s of streams) {
