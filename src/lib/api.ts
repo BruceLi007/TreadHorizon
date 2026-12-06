@@ -21,6 +21,10 @@ import type {
   Companion,
   DuplicateScanResult,
   HomePoint,
+  ImportAssignJob,
+  ImportItem,
+  ImportSession,
+  ImportUploadResult,
   InviteInfo,
   MergeResult,
   PhotoWallData,
@@ -220,6 +224,108 @@ export const api = {
   searchPlaces: (q: string) =>
     fetch(`/api/places?q=${encodeURIComponent(q)}`).then((r) => json<Place[]>(r)),
   place: (id: string) => fetch(`/api/places/${id}`).then((r) => json<PlaceDetail>(r)),
+
+  // ── 2026-12-06 D-587：批量导入（照片 + 视频；仅本地安装版） ──
+  /** 打开系统的「选择文件夹」对话框（服务端原生对话框）；取消返回 canceled:true */
+  importPickDir: () =>
+    fetch('/api/import/pick-dir', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    }).then((r) =>
+      json<{ ok: boolean; canceled?: boolean; dir?: string; name?: string }>(r)
+    ),
+  /** 开始扫描一个文件夹（也可直接传路径，前端在原生对话框不可用时兜底） */
+  importStart: (dir: string) =>
+    fetch('/api/import/start', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ dir }),
+    }).then((r) => json<{ session: ImportSession }>(r)),
+  /** 当前未完成的导入会话（用于「上次还有 N 张待整理」提醒） */
+  importActive: () =>
+    fetch('/api/import/active').then((r) => json<{ session: ImportSession | null }>(r)),
+  /** 建一个「拖入 / 选择文件」导入会话（源文件先放服务端暂存） */
+  importCreate: (name?: string) =>
+    fetch('/api/import/create', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: name || '' }),
+    }).then((r) => json<{ session: ImportSession }>(r)),
+  /** 单文件上传到导入暂存（拖入 / 选择文件；逐文件进度与取消） */
+  importUploadOne: (
+    sessionId: string,
+    file: File,
+    onProgress?: (ratio: number) => void,
+    registerAbort?: (abort: () => void) => void
+  ) =>
+    new Promise<ImportUploadResult>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const qs = new URLSearchParams({
+        sessionId,
+        lastModified: String(file.lastModified || 0),
+      });
+      xhr.open('POST', `/api/import/upload?${qs.toString()}`);
+      xhr.upload.onprogress = (e) => {
+        if (onProgress && e.lengthComputable && e.total > 0) {
+          onProgress(Math.min(1, e.loaded / e.total));
+        }
+      };
+      xhr.onload = () => {
+        let body: any = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          /* 非 JSON 响应 */
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && body) {
+          resolve(body as ImportUploadResult);
+          return;
+        }
+        const err: any = new Error(
+          body?.error || tr('导入失败（HTTP {status}）', { status: xhr.status })
+        );
+        err.status = xhr.status;
+        reject(err);
+      };
+      xhr.onerror = () => reject(new Error(tr('网络错误，导入失败')));
+      xhr.onabort = () => {
+        const err: any = new Error(tr('已取消'));
+        err.aborted = true;
+        reject(err);
+      };
+      const fd = new FormData();
+      fd.append('file', file, file.name);
+      registerAbort?.(() => xhr.abort());
+      xhr.send(fd);
+    }),
+  importSession: (id: string, withItems = true) =>
+    fetch(`/api/import/session/${encodeURIComponent(id)}${withItems ? '' : '?items=0'}`).then((r) =>
+      json<{ session: ImportSession; items: ImportItem[] }>(r)
+    ),
+  importDiscard: (id: string) =>
+    fetch(`/api/import/session/${encodeURIComponent(id)}/discard`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    }).then((r) => json<{ ok: boolean }>(r)),
+  importResume: (id: string) =>
+    fetch(`/api/import/session/${encodeURIComponent(id)}/resume`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    }).then((r) => json<{ session: ImportSession }>(r)),
+  /** 把一批导入项入库到某次到访；返回后台任务，前端轮询进度 */
+  importAssign: (itemIds: string[], visitId: string) =>
+    fetch('/api/import/assign', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ itemIds, visitId }),
+    }).then((r) => json<{ job: ImportAssignJob }>(r)),
+  importAssignStatus: (jobId: string) =>
+    fetch(`/api/import/assign/${encodeURIComponent(jobId)}`).then((r) =>
+      json<{ job: ImportAssignJob }>(r)
+    ),
 
   /** 时间轴过滤（F-BRW-03）；companion 与时间区间取交集（F-BRW-06，多选=并集） */
   mapVisits: (from: string, to: string, companion?: string | string[] | null) =>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Place } from '../lib/types';
 import type { SortOrder } from './SortToggle';
+import RowGo from './RowGo';
 import { useT, useTp, type TFn, type TPfn } from '../i18n';
 
 interface Props {
@@ -109,31 +110,54 @@ export default function PlaceGroupList({
   const toggleCity = (key: string) =>
     setOpenCity((cur) => (cur.includes(key) ? cur.filter((x) => x !== key) : [...cur, key]));
 
-  /** 地点行（「省 → 市 → 地点」与「省下直接挂地点」两种结构共用） */
-  const placeRow = (p: Place) => (
-    <div
-      key={p.id}
-      className={selectedId === p.id ? 'wish-row merge-row chosen' : 'wish-row merge-row'}
-      onClick={() => onPick(p)}
-    >
-      <div className="wish-main">
-        <div className="wish-name">
-          {p.kind === 'wishlist' && <span className="kind-wish">{t('想去')}</span>}
-          {p.name}
+  /**
+   * 地点行（「省 → 市 → 地点」与「省下直接挂地点」两种结构共用）
+   *
+   * D-588（2026-12-06 用户反馈）：列表行看起来像静态文字。
+   * - 传了 selectedId 的（合并候选）是「勾选」，行尾保持 ✓，不加箭头；
+   * - 没传 selectedId 的（这一簇）是「点了跳走」，行尾给常显 ›。
+   */
+  const navigable = selectedId === undefined;
+
+  const placeRow = (p: Place) => {
+    const active = selectedId === p.id;
+    return (
+      <div
+        key={p.id}
+        className={
+          'wish-row merge-row' + (navigable ? ' nav-row' : '') + (active ? ' chosen' : '')
+        }
+        role="button"
+        tabIndex={0}
+        aria-pressed={navigable ? undefined : active}
+        onClick={() => onPick(p)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onPick(p);
+          }
+        }}
+      >
+        <div className="wish-main">
+          <div className="wish-name">
+            {p.kind === 'wishlist' && <span className="kind-wish">{t('想去')}</span>}
+            {p.name}
+          </div>
+          <div className="wish-meta">
+            {regionOf(p, t, tp)} · {visitText(p, t)}
+            {p.last_date
+              ? ' · ' +
+                t('最近 {date}', {
+                  date: p.last_date.slice(0, 7).replace('-', '.'),
+                })
+              : ''}
+          </div>
         </div>
-        <div className="wish-meta">
-          {regionOf(p, t, tp)} · {visitText(p, t)}
-          {p.last_date
-            ? ' · ' +
-              t('最近 {date}', {
-                date: p.last_date.slice(0, 7).replace('-', '.'),
-              })
-            : ''}
-        </div>
+        {navigable && <RowGo />}
+        {!navigable && active && <span className="merge-check">✓</span>}
       </div>
-      {selectedId === p.id && <span className="merge-check">✓</span>}
-    </div>
-  );
+    );
+  };
 
   if (!places.length) return <div className="muted pad">{emptyText ?? t('没有地点。')}</div>;
 

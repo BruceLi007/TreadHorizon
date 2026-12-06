@@ -66,7 +66,76 @@ CREATE INDEX IF NOT EXISTS idx_visit_place  ON visit(place_id, date);
 CREATE INDEX IF NOT EXISTS idx_media_visit  ON media(visit_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_place_region ON place(province_code);
 CREATE INDEX IF NOT EXISTS idx_media_hash   ON media(hash);
+-- 2026-12-06 D-587：批量导入按「文件字节数」先做低成本预筛（内容相同的文件大小必然相同），
+-- 只有大小撞上库里已有素材 / 本批其它文件时才算 sha256，避免一次导入上千张就要全量读盘。
+CREATE INDEX IF NOT EXISTS idx_media_bytes  ON media(bytes);
 `);
+
+/**
+ * 批量导入暂存区（2026-12-06，D-587；仅本地安装版使用）
+ *
+ * 为什么不是先传文件：导入时照片还没有地点，而 media.visit_id 是 NOT NULL、上传接口也按
+ * visitId 落盘。这里只记录「外部文件夹里的源文件引用 + 拍摄时间 + 体积」，用户逐天 / 逐批
+ * 定位后，才把对应文件复制进素材库并写 media 行。
+ *
+ * 两张表都是过程数据：
+ * - 不进 BACKUP_TABLES（备份恢复只认 place / visit / media），因此升级 / 恢复后旧会话不会
+ *   影响主数据；启动时会把中断的会话标成 interrupted，超过 7 天的自动清理。
+ * - 源文件路径只在服务端使用，接口不下发（前端只需要文件名与缩略图）。
+ */
+db.exec(`
+CREATE TABLE IF NOT EXISTS import_session (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT,
+  root_path     TEXT NOT NULL,                     -- 外部照片文件夹的绝对路径（仅服务端）
+  root_name     TEXT NOT NULL,                     -- 文件夹名（前端展示）
+  source_kind   TEXT NOT NULL DEFAULT 'scan',      -- scan = 选文件夹扫描；upload = 浏览器拖入 / 选择文件
+  status        TEXT NOT NULL DEFAULT 'scanning',  -- scanning / ready / interrupted / assigning /
+                                                   -- done / canceled / error
+  total         INTEGER NOT NULL DEFAULT 0,        -- 扫描到的照片 + 视频总数
+  scanned       INTEGER NOT NULL DEFAULT 0,        -- 已处理数（含重复 / 失败）
+  dup_count     INTEGER NOT NULL DEFAULT 0,        -- 命中库内 / 批内重复而跳过的数量
+  error_count   INTEGER NOT NULL DEFAULT 0,        -- 读不了 / 不支持的数量
+  dup_samples   TEXT,                              -- JSON：[{name, placeName, visitDate}] 最多 8 条
+  error_message TEXT,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  finished_at   INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS import_item (
+  id           TEXT PRIMARY KEY,
+  session_id   TEXT NOT NULL REFERENCES import_session(id) ON DELETE CASCADE,
+  user_id      TEXT,
+  source_path  TEXT NOT NULL,                      -- 外部文件绝对路径（仅服务端）
+  name         TEXT NOT NULL,                      -- 原始文件名
+  kind         TEXT NOT NULL,                      -- photo / video
+  bytes        INTEGER,
+  hash         TEXT,                               -- 只在「大小可能撞车」时才计算
+  taken_at     INTEGER,
+  day          TEXT,                               -- YYYY-MM-DD；null = 未知日期
+  taken_source TEXT,                               -- exif / container / filename / mtime
+  duration     REAL,
+  width        INTEGER,
+  height       INTEGER,
+  status       TEXT NOT NULL DEFAULT 'ready',      -- ready / error（分配成功后直接删行）
+  error        TEXT,
+  created_at   INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_import_item_session ON import_item(session_id, status);
+CREATE INDEX IF NOT EXISTS idx_import_item_hash    ON import_item(hash);
+`);
+
+/** 旧库补列（2026-12-06 D-587 二次修订：导入改为浏览器拖入 / 选择文件，需要区分 scan / upload） */
+try {
+  const cols = db.prepare('PRAGMA table_info(import_session)').all();
+  if (!cols.some((c) => c.name === 'source_kind')) {
+    db.exec("ALTER TABLE import_session ADD COLUMN source_kind TEXT NOT NULL DEFAULT 'scan'");
+  }
+} catch (e) {
+  console.warn('[db] import_session.source_kind 补列失败：', e?.message || e);
+}
 
 /**
  * 账号 / 会话 / 邀请码（2026-11-06 M6 P2-1，D-200）。

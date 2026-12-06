@@ -28,6 +28,11 @@ const ALLOW_RAW = [
   '.lb-moon-zzz',
   // 欢迎页地图上景点卡片的景点名（插画内文字，固定 10px，避免压住上面的省名）
   '.lb-pin-card-attr',
+  // 批量导入（D-587）：文件夹 / 空态 / 完成态用的 emoji 图标，字号就是图形尺寸
+  '.import-entry-icon',
+  '.import-intro-icon',
+  '.import-folder-icon',
+  '.import-done-icon',
 ];
 
 const files = [];

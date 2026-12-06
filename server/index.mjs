@@ -108,6 +108,8 @@ import { ZipError } from './zip.mjs';
 import { countTrashShares, listTrashShares, pruneShares, registerShareRoutes, revokeAllSharesForUser } from './share.mjs';
 import { listCloudSyncJobs, registerCloudRoutes } from './cloud.mjs';
 import { registerSnapshotRoutes } from './snapshot.mjs';
+// 2026-12-06 D-587：批量导入（照片 + 视频）—— 文件夹扫描 / 拍摄时间 / 按天整理 / 入库
+import { initImportSessions, registerImportRoutes } from './import.mjs';
 import {
   cancelShareExport,
   getShareExportStatus,
@@ -3861,7 +3863,7 @@ app.post('/api/backup/dir', async (req, reply) => {
  *  - 超时 180s → **120s**，超时视同取消（前端会回到「确认分享」而不是一直转圈）。
  */
 let pickDirChild = null;
-function pickDirectoryWindows(current) {
+function pickDirectoryWindows(current, prompt = '选择 Tread Horizon 备份目录') {
   mkdirSync(resolve(CONFIG.dataDir, 'tmp'), { recursive: true });
   const outFile = resolve(CONFIG.dataDir, 'tmp', `pick-dir-${randomUUID()}.txt`);
   const q = (s) => JSON.stringify(String(s ?? ''));
@@ -3877,7 +3879,7 @@ function pickDirectoryWindows(current) {
     '$owner.Opacity = 0',
     '$owner.Show()',
     '$d = New-Object System.Windows.Forms.FolderBrowserDialog',
-    '$d.Description = ' + q('选择 Tread Horizon 备份目录'),
+    '$d.Description = ' + q(prompt),
     '$d.ShowNewFolderButton = $true',
     `$d.SelectedPath = ${q(current)}`,
     `if ($d.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { [System.IO.File]::WriteAllText(${q(outFile)}, $d.SelectedPath) }`,
@@ -3932,9 +3934,8 @@ function pickDirectoryWindows(current) {
  * `{ok:true,canceled:true}`，与 Windows 行为一致）。`POSIX path of` 保证拿到 `/Users/...` 形式。
  * 180s 超时（用户可能把对话框挂在后台）。
  */
-function pickDirectoryMac() {
-  const prompt = '选择 Tread Horizon 备份目录';
-  const script = `POSIX path of (choose folder with prompt "${prompt}")`;
+function pickDirectoryMac(prompt = '选择 Tread Horizon 备份目录') {
+  const script = `POSIX path of (choose folder with prompt "${String(prompt).replace(/"/g, '')}")`;
   return new Promise((resolvePick, rejectPick) => {
     let done = false;
     const child = spawn('osascript', ['-e', script], {
@@ -3977,9 +3978,9 @@ function pickDirectoryMac() {
  * - 其它平台：不支持（前端有手动输入兜底）。
  * 返回选中的绝对路径；取消 / 超时返回 null。
  */
-function pickDirectoryNative(current) {
-  if (process.platform === 'win32') return pickDirectoryWindows(current);
-  if (process.platform === 'darwin') return pickDirectoryMac();
+function pickDirectoryNative(current, prompt = '选择 Tread Horizon 备份目录') {
+  if (process.platform === 'win32') return pickDirectoryWindows(current, prompt);
+  if (process.platform === 'darwin') return pickDirectoryMac(prompt);
   return Promise.reject(new Error('当前系统不支持原生目录选择'));
 }
 
@@ -4138,6 +4139,21 @@ await registerShareRoutes(app);
 await registerCloudRoutes(app);
 await registerSnapshotRoutes(app);
 
+// ───────────── 批量导入（2026-12-06 D-587）─────────────
+// 只本地安装版：选电脑上的照片文件夹 → 服务端扫描（读数拍摄时间 / 查重）→ 前端按天整理 →
+// 用户定位后把源文件复制进素材库并写 media 行。依赖注入避免 import.mjs 反向 import 本文件。
+registerImportRoutes(app, {
+  ownerOf,
+  thumbRootFor,
+  mediaFolderRel,
+  uniquePath,
+  hashFile,
+  absToRel,
+  makeThumb,
+  makePoster,
+  pickDirectoryNative,
+});
+
 // ───────────── 静态资源 ─────────────
 
 if (existsSync(CONFIG.distDir)) {
@@ -4197,6 +4213,10 @@ if (CONFIG.authMode !== 'multi') {
     console.error('[starter] 示例数据生成失败（不影响服务启动）：', e?.message || e);
   }
 }
+
+// ───────────── 批量导入会话收尾（2026-12-06 D-587）─────────────
+// 上次进程在扫描 / 入库中途退出 → 标 interrupted（保住已扫描的照片）；超过 7 天的旧会话清掉。
+initImportSessions();
 
 // ───────────── 分享到期清理（F-SHR-01 / 2026-11-14 D-416）─────────────
 // 启动扫一次 + 每 5 分钟一次：到期 / 撤销的分享删除媒体目录与访客行（配额立刻回落），

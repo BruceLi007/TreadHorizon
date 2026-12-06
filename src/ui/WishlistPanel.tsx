@@ -5,6 +5,7 @@ import type { MyTrailFocus } from './MyTrailPanel';
 import ConfirmDialog from './ConfirmDialog';
 import SortToggle, { type SortOrder } from './SortToggle';
 import PlaceThumb from './PlaceThumb';
+import RowGo from './RowGo';
 import { FolderIcon } from './TreeIcons';
 import { useT, useTp, type TFn } from '../i18n';
 import CloseIcon from './CloseIcon';
@@ -480,6 +481,8 @@ export default function WishlistPanel({
           {countyLabel(p, t) ? countyLabel(p, t) + ' · ' : ''}
           {createdLabel(p) ? t('加入 {date}', { date: createdLabel(p) }) : ''}
         </span>
+        {/* D-588：行尾 ›，和「去过」列表一致；多选 / 分享态是勾选，不给 */}
+        {!selectMode && !shareOn && <RowGo />}
         {!selectMode && !readOnly && !shareOn && (
           <span className="place-row-actions" onClick={(e) => e.stopPropagation()}>
             <button className="text-btn" onClick={() => toVisited(p)} disabled={busy === p.id}>

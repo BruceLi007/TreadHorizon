@@ -58,6 +58,82 @@ export interface PlaceDetail extends Place {
 }
 
 /**
+ * 2026-12-06 D-587：批量导入（照片 + 视频）。
+ * 导入会话只保存「外部文件夹里的源文件引用」，分配后才真正进素材库。
+ */
+export interface ImportItem {
+  id: string;
+  name: string;
+  kind: 'photo' | 'video';
+  bytes: number;
+  /** 拍摄当地日期 YYYY-MM-DD；null = 未知日期（定位时需手选日期） */
+  day: string | null;
+  takenAt: number | null;
+  takenSource: 'exif' | 'container' | 'filename' | 'folder' | 'mtime' | null;
+  duration: number | null;
+  width: number | null;
+  height: number | null;
+  /** 上次入库失败的原因（失败项会留在列表里，可直接重试） */
+  error?: string | null;
+  thumbUrl: string;
+}
+
+export interface ImportDuplicateSample {
+  name: string;
+  placeName: string | null;
+  visitDate: string | null;
+  /** true = 本批次内重复（库里没有） */
+  batch?: boolean;
+}
+
+export interface ImportSession {
+  id: string;
+  rootName: string;
+  rootPath?: string | null;
+  /** scan = 选文件夹扫描（旧路径 / 测试）；upload = 浏览器拖入 / 选择文件 */
+  sourceKind?: 'scan' | 'upload';
+  status: 'scanning' | 'ready' | 'assigning' | 'interrupted' | 'done' | 'canceled' | 'error';
+  total: number;
+  scanned: number;
+  /** 命中「库里已有 / 本批重复」而跳过的数量 */
+  duplicates: number;
+  errors: number;
+  /** 还没定位入库的数量 */
+  remaining: number;
+  bytes: number;
+  duplicateSamples: ImportDuplicateSample[];
+  error: string | null;
+  createdAt: number | null;
+  updatedAt: number | null;
+  finishedAt: number | null;
+}
+
+export interface ImportAssignJob {
+  id: string;
+  state: 'running' | 'done' | 'error';
+  total: number;
+  done: number;
+  assigned: number;
+  skipped: number;
+  failed: number;
+  totalBytes: number;
+  doneBytes: number;
+  errors: { id: string; name: string; error: string }[];
+  current?: string | null;
+  error?: string | null;
+}
+
+/** 单文件上传到导入暂存（拖入 / 选择文件）的响应 */
+export interface ImportUploadResult {
+  ok: boolean;
+  item?: ImportItem;
+  skipped?: boolean;
+  duplicate?: ImportDuplicateSample;
+  error?: string;
+  session: ImportSession;
+}
+
+/**
  * 家的位置（M5.1）：一个独立的地图坐标点，存 data/config.json.home。
  * 不是地点记录：不参与聚合、统计、清单、时间轴；只有一个家，重新打点即覆盖。
  */

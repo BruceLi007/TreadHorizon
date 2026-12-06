@@ -14,6 +14,13 @@ interface Props {
   onChange: (patch: Partial<DraftState>) => void;
   onSave: () => void;
   onCancel: () => void;
+  /** 2026-12-06 D-587：批量导入入口 */
+  onOpenImport: () => void;
+  /** 上次没整理完的导入还剩多少个（>0 时入口变成「继续整理」） */
+  importRemaining?: number;
+  onContinueImport?: () => void;
+  /** 批量导入只在本地安装版可用；云端 multi 隐藏入口 */
+  importEnabled?: boolean;
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -26,6 +33,10 @@ export default function AddPanel({
   onChange,
   onSave,
   onCancel,
+  onOpenImport,
+  importRemaining = 0,
+  onContinueImport,
+  importEnabled = true,
 }: Props) {
   const t = useT();
   const tp = useTp();
@@ -100,6 +111,32 @@ export default function AddPanel({
 
       {!draft && (
         <>
+          {importEnabled && (
+            <div className="import-entry">
+              {importRemaining > 0 ? (
+                <button type="button" className="import-entry-btn resume" onClick={onContinueImport || onOpenImport}>
+                  <span className="import-entry-icon" aria-hidden="true">↻</span>
+                  <span className="import-entry-text">
+                    <span className="import-entry-title">{t('继续整理上次导入')}</span>
+                    <span className="import-entry-sub">
+                      {t('还有 {n} 个照片 / 视频没有定位', { n: importRemaining })}
+                    </span>
+                  </span>
+                </button>
+              ) : (
+                <button type="button" className="import-entry-btn" onClick={onOpenImport}>
+                  <span className="import-entry-icon" aria-hidden="true">🖼️</span>
+                  <span className="import-entry-text">
+                    <span className="import-entry-title">{t('批量导入照片 / 视频')}</span>
+                    <span className="import-entry-sub">
+                      {t('把照片 / 视频拖进来，按拍摄日期整理后逐天钉到地图')}
+                    </span>
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="search">
             <input
               ref={inputRef}

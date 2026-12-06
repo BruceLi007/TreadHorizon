@@ -8,6 +8,7 @@ import Sidebar from './ui/Sidebar';
 import { BrandLogo } from './ui/BrandLogo';
 import { haversineKm } from './lib/geo';
 import { usePhoneReadOnly } from './lib/phoneLock';
+import { isMediaFile } from './lib/folderDrop';
 import SettingsModal, { type Theme, type ThemeLevel, type TabId } from './ui/settings/SettingsModal';
 import {
   DEFAULT_FONT,
@@ -29,6 +30,7 @@ import {
 } from './ui/settings/types';
 import MyTrailPanel, { type MyTrailFocus, type MyTrailTab } from './ui/MyTrailPanel';
 import AddPanel from './ui/AddPanel';
+import ImportPanel, { type ImportTarget, type ImportView } from './ui/ImportPanel';
 import Lightbox from './ui/Lightbox';
 import ClusterPanel from './ui/ClusterPanel';
 import MergePanel from './ui/MergePanel';
@@ -52,7 +54,7 @@ import {
   saveUploadQueue,
   PERSIST_FILE_MAX_BYTES,
 } from './lib/upload-queue-store';
-import type { AuthMe, MediaItem } from './lib/types';
+import type { AuthMe, ImportAssignJob, ImportItem, ImportSession, MediaItem } from './lib/types';
 import { normalizeRegion, regionFromText, isChineseProvinceName, regionNeedsFill } from './lib/region';
 import { isInsideChina, loadChinaBounds } from './lib/chinaBounds';
 import {
@@ -302,6 +304,29 @@ export default function App() {
   const [pinMode, setPinMode] = useState(false);
   /** 2026-11-15 D-471：手机端「先落点、再点开面板」模式（桌面端不进入） */
   const [pinPlacing, setPinPlacing] = useState(false);
+
+  // ── 2026-12-06 D-587：批量导入（照片 + 视频） ──
+  const [importOpen, setImportOpen] = useState(false);
+  const [importSession, setImportSession] = useState<ImportSession | null>(null);
+  const [importItems, setImportItems] = useState<ImportItem[]>([]);
+  const [importView, setImportView] = useState<ImportView>('list');
+  const [importTarget, setImportTarget] = useState<ImportTarget | null>(null);
+  const [importJob, setImportJob] = useState<ImportAssignJob | null>(null);
+  const [importBusy, setImportBusy] = useState(false);
+  /** 防双击：确认入库 / 拖入上传是长任务，state 更新前的第二次点击也要挡住 */
+  const importBusyRef = useRef(false);
+  /** 拖入 / 选择文件的逐文件进度（null = 当前没有在上传） */
+  const [importUpload, setImportUpload] = useState<{
+    total: number;
+    done: number;
+    failed: number;
+    current: string;
+    pct: number;
+  } | null>(null);
+  const [importLoading, setImportLoading] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
+  /** 「添加足迹」里「上次还有 N 张待整理」的提醒 */
+  const [importResume, setImportResume] = useState<ImportSession | null>(null);
   /** 顶栏搜索图标是否展开（D-130：点图标向左展开搜索框） */
   const [hudSearch, setHudSearch] = useState(false);
   /** 顶栏 6 键的滑动选中块（D-158）：位置/宽度由当前选中键实测，像 Segmented 一样滑动 */
@@ -1080,6 +1105,10 @@ export default function App() {
     setMergeFrom(null);
     setParkedCluster(null);
     setMyTrailFocus(null);
+    // 2026-12-06 D-587：打开别的面板时收起导入（会话留在服务端，下次可继续）
+    setImportOpen(false);
+    setImportTarget(null);
+    setImportView('list');
   }, []);
 
   /** 退出「添加足迹」：关面板 + 收起地图点选状态（光标恢复） */
@@ -1745,6 +1774,14 @@ export default function App() {
       );
       return;
     }
+    if (importOpen) {
+      setImportOpen(false);
+      setImportTarget(null);
+      setImportView('list');
+      setImportJob(null);
+      setPinMode(false);
+      setDraft(null);
+    }
     if (adding || pinMode) {
       exitAdd();
       return;
@@ -1787,7 +1824,7 @@ export default function App() {
     setDraft(null);
     // 预取省界数据（约 40KB）：第一次在地图上打点时立刻能判断「国内 / 国外」
     void loadChinaBounds();
-  }, [adding, pinMode, closePanels, exitAdd, readOnly, refreshAddr, writeLocked, lockScope, say, t]);
+  }, [adding, pinMode, importOpen, closePanels, exitAdd, readOnly, refreshAddr, writeLocked, lockScope, say, t]);
 
   /**
    * 补全「未标注」地区（2026-11-04）：找出没有省/市（或 city 为空）的活地点，
@@ -1873,6 +1910,21 @@ export default function App() {
         say(tr('暂不支持国外到访记录'));
         return;
       }
+      // 2026-12-06 D-587：导入定位时，地图点选只更新草稿，不打开「添加足迹」面板
+      if (importTarget) {
+        setDraft({
+          lng,
+          lat,
+          name: '',
+          addr: null,
+          date: importTarget.day || today(),
+          kind: 'visited',
+          nameTouched: false,
+          nameAuto: true,
+        });
+        refreshAddr(lng, lat);
+        return;
+      }
       setSelectedId(null);
       setDetail(null);
       setCluster(null);
@@ -1891,7 +1943,7 @@ export default function App() {
       });
       refreshAddr(lng, lat);
     },
-    [refreshAddr, say, readOnly, isInsideChinaLoose]
+    [refreshAddr, say, readOnly, isInsideChinaLoose, importTarget]
   );
 
   // 「添加足迹」点选状态下按 Esc 退出：
@@ -1899,6 +1951,7 @@ export default function App() {
   // （2026-11-04 D-93：打点并入添加足迹，Esc 直接退出整个添加流程）
   useEffect(() => {
     if (!pinMode && !adding) return;
+    if (importOpen) return; // 导入面板有自己的 Esc 分层（D-587）
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' && e.key !== 'Esc') return;
       e.preventDefault();
@@ -1908,7 +1961,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [pinMode, adding, exitAdd, say]);
+  }, [pinMode, adding, importOpen, exitAdd, say]);
 
   /**
    * 顶栏「家」（2026-11-04 用户再调整）：只负责**飞到家的坐标**；
@@ -1949,16 +2002,17 @@ export default function App() {
         // 2026-11-07 D-263：先用 POI 地址文本解析省市区兜底（水域坐标的逆地理可能返回空），
         // 之后 refreshAddr 的逆地理结果有省份时才覆盖。
         addr: { ...(hinted ?? {}), formatted: poi.address, poi: poi.name },
-        date: today(),
+        date: importTarget ? importTarget.day || today() : today(),
         kind: 'visited',
         nameTouched: false,
         // 搜索选点：保留搜索结果的名称，不让逆地理覆盖（D-285；地图打点的才会自动跟随）
         nameAuto: false,
       });
+      if (importTarget) setPinMode(true);
       mapApi.current?.flyTo(lng, lat, 12);
       refreshAddr(lng, lat);
     },
-    [refreshAddr, say, isInsideChinaLoose]
+    [refreshAddr, say, isInsideChinaLoose, importTarget]
   );
 
   // 顶栏搜索里点「添加为足迹」
@@ -2050,6 +2104,386 @@ export default function App() {
       setSaving(false);
     }
   }, [draft, saving, readOnly, refreshPlaces, say, isInsideChinaLoose]);
+
+  // ───────────── 2026-12-06 D-587：批量导入（照片 + 视频，本地版）─────────────
+
+  /** 拉一次导入会话 + 列表；不传 id 就用当前会话 */
+  const refreshImport = useCallback(
+    async (sessionId?: string) => {
+      const id = sessionId || importSession?.id;
+      if (!id) return null;
+      const r = await api.importSession(id, true);
+      setImportSession(r.session);
+      setImportItems(r.items);
+      return r;
+    },
+    [importSession?.id]
+  );
+
+  /** 「+ 添加足迹」里的导入入口：有未完成会话就直接接着整理，否则显示引导 */
+  const openImport = useCallback(async () => {
+    setAdding(false);
+    setPinPlacing(false);
+    setPinMode(false);
+    setDraft(null);
+    setImportOpen(true);
+    setImportError(null);
+    setImportView('list');
+    setImportJob(null);
+    setImportLoading(true);
+    try {
+      const a = await api.importActive();
+      if (a.session) {
+        setImportSession(a.session);
+        const r = await api.importSession(a.session.id, true);
+        setImportSession(r.session);
+        setImportItems(r.items);
+      } else {
+        setImportSession(null);
+        setImportItems([]);
+      }
+    } catch (e: any) {
+      setImportError(e?.message || String(e));
+    } finally {
+      setImportLoading(false);
+    }
+  }, []);
+
+  /** 拖入 / 选择一批照片 / 视频：建 upload 会话或接到现有 upload 会话，逐文件上传到暂存 */
+  const uploadImportFiles = useCallback(
+    async (files: File[], name?: string) => {
+      if (!files.length) return;
+      if (importBusyRef.current) {
+        say(tr('正在导入，请等这一批完成'));
+        return;
+      }
+      const media = files.filter(isMediaFile);
+      const skippedCount = files.length - media.length;
+      if (!media.length) {
+        say(tr('没有可导入的照片或视频'));
+        return;
+      }
+      importBusyRef.current = true;
+      setImportBusy(true);
+      setImportError(null);
+      setAdding(false);
+      setPinPlacing(false);
+      setPinMode(false);
+      setDraft(null);
+      setImportOpen(true);
+      setImportView('list');
+      setImportJob(null);
+      try {
+        let session = importSession;
+        if (session && session.sourceKind !== 'upload') {
+          throw new Error(tr('这次导入是文件夹扫描，请先整理或放弃'));
+        }
+        if (!session || session.status === 'done' || session.status === 'canceled') {
+          const r = await api.importCreate(name);
+          session = r.session;
+          setImportSession(session);
+          setImportItems([]);
+        }
+        const sid = session.id;
+        setImportUpload({ total: media.length, done: 0, failed: 0, current: media[0].name, pct: 0 });
+        let ok = 0;
+        let failed = 0;
+        let dup = 0;
+        for (let i = 0; i < media.length; i++) {
+          const file = media[i];
+          setImportUpload({ total: media.length, done: i, failed, current: file.name, pct: 0 });
+          try {
+            const r = await api.importUploadOne(sid, file, (p) => {
+              setImportUpload((prev) => (prev ? { ...prev, pct: p } : prev));
+            });
+            setImportSession(r.session);
+            if (r.item) {
+              ok += 1;
+              const item = r.item;
+              setImportItems((prev) => [...prev, item]);
+            } else if (r.skipped) {
+              dup += 1;
+            } else {
+              failed += 1;
+              if (r.error) setImportError(r.error);
+            }
+          } catch (e: any) {
+            failed += 1;
+            setImportError(e?.message || String(e));
+          }
+          setImportUpload({ total: media.length, done: i + 1, failed, current: '', pct: 1 });
+        }
+        const r = await api.importSession(sid, true);
+        setImportSession(r.session);
+        setImportItems(r.items);
+        setImportResume(r.session.remaining > 0 ? r.session : null);
+        const parts = [tr('导入 {n} 个', { n: ok })];
+        if (dup) parts.push(tr('跳过 {n} 个重复', { n: dup }));
+        if (failed) parts.push(tr('失败 {n} 个', { n: failed }));
+        if (skippedCount) parts.push(tr('忽略 {n} 个非照片 / 视频文件', { n: skippedCount }));
+        say(parts.join(' · '));
+      } catch (e: any) {
+        const msg = e?.message || String(e);
+        setImportError(msg);
+        say(tr('导入失败：{msg}', { msg }));
+      } finally {
+        setImportUpload(null);
+        importBusyRef.current = false;
+        setImportBusy(false);
+      }
+    },
+    [importSession, say]
+  );
+
+  const closeImport = useCallback(() => {
+    setImportOpen(false);
+    setImportTarget(null);
+    setImportView('list');
+    setPinMode(false);
+    setDraft(null);
+    setImportJob(null);
+    setImportResume(importSession && importSession.remaining > 0 ? importSession : null);
+  }, [importSession]);
+
+  const discardImport = useCallback(async () => {
+    if (!importSession?.id || importBusy || importUpload) return;
+    setImportBusy(true);
+    try {
+      await api.importDiscard(importSession.id);
+      setImportSession(null);
+      setImportItems([]);
+      setImportJob(null);
+      setImportView('list');
+      setImportTarget(null);
+      setImportResume(null);
+      setDraft(null);
+      setPinMode(false);
+      say(tr('已放弃这次导入（原文件没有被改动）'));
+    } catch (e: any) {
+      say(tr('放弃导入失败：{msg}', { msg: e?.message || e }));
+    } finally {
+      setImportBusy(false);
+    }
+  }, [importSession?.id, importBusy, importUpload, say]);
+
+  const resumeImport = useCallback(async () => {
+    if (!importSession?.id || importBusy) return;
+    setImportBusy(true);
+    try {
+      const r = await api.importResume(importSession.id);
+      setImportSession(r.session);
+      await refreshImport(importSession.id);
+      setImportError(null);
+    } catch (e: any) {
+      setImportError(e?.message || String(e));
+    } finally {
+      setImportBusy(false);
+    }
+  }, [importSession?.id, importBusy, refreshImport]);
+
+  const startOrganize = useCallback(async () => {
+    if (!importSession?.id) return;
+    try {
+      await refreshImport(importSession.id);
+    } catch {
+      /* 用当前列表也能看 */
+    }
+    setImportView('days');
+  }, [importSession?.id, refreshImport]);
+
+  const startImportLocate = useCallback((itemIds: string[], day: string | null) => {
+    if (!itemIds.length) return;
+    setImportTarget({ itemIds, day });
+    setImportView('locate');
+    setDraft(null);
+    setImportJob(null);
+    setImportError(null);
+    setPinMode(true);
+  }, []);
+
+  const cancelImportLocate = useCallback(() => {
+    setImportTarget(null);
+    setImportView('days');
+    setPinMode(false);
+    setDraft(null);
+  }, []);
+
+  const pickImportExisting = useCallback((p: Place) => {
+    setDraft(null);
+    setPinMode(false);
+    mapApi.current?.flyTo(p.lng, p.lat, 13);
+  }, []);
+
+  const clearImportDraft = useCallback(() => {
+    setDraft(null);
+    setPinMode(false);
+  }, []);
+
+  /**
+   * 定位确认：新建（或复用）地点 + 当天到访，再把选中的照片 / 视频入库。
+   * 已有地点不允许拖动（和现有「已有地点不能移动」口径一致）；新建地点复用地图草稿箭头。
+   */
+  const confirmImport = useCallback(
+    async ({ date, place }: { date: string; place: Place | null }) => {
+      if (!importTarget || !importSession || importBusyRef.current) return;
+      if (!date) {
+        say(tr('请先选择这些照片的日期'));
+        return;
+      }
+      importBusyRef.current = true;
+      setImportBusy(true);
+      setImportError(null);
+      try {
+        let visitId = '';
+        let placeName = '';
+        if (place) {
+          const d = await api.place(place.id);
+          const v = d.visits.find((x) => x.date === date);
+          if (v) visitId = v.id;
+          else {
+            const d2 = await api.addVisit(place.id, { date });
+            const v2 = d2.visits.find((x) => x.date === date) || d2.visits[d2.visits.length - 1];
+            if (!v2) throw new Error(t('新建到访后找不到它'));
+            visitId = v2.id;
+          }
+          placeName = place.name;
+        } else if (draft) {
+          if (!(await isInsideChinaLoose(draft.lng, draft.lat, draft.addr?.province))) {
+            say(tr('暂不支持国外到访记录'));
+            return;
+          }
+          let addr = draft.addr;
+          if (!addr?.province || !addr?.city) {
+            try {
+              const r = await api.reverse(draft.lng, draft.lat);
+              if (r.address?.province) addr = r.address;
+            } catch {
+              /* 逆地理失败不阻塞，下面还有文本兜底 */
+            }
+          }
+          const region = normalizeRegion(addr);
+          if (!region.province) {
+            const fallback = regionFromText(addr?.formatted) ?? regionFromText(addr?.poi);
+            if (fallback) {
+              if (fallback.province) region.province = fallback.province;
+              if (fallback.city) region.city = fallback.city;
+              if (fallback.county) region.county = fallback.county;
+            }
+          }
+          if (!region.province) throw new Error(t('没能识别出省 / 市，换个位置再试'));
+          const p = await api.createPlace({
+            name: draft.name.trim() || t('未命名地点'),
+            lng: draft.lng,
+            lat: draft.lat,
+            ...region,
+            kind: 'visited',
+            date,
+          });
+          const v = p.visits.find((x) => x.date === date) || p.visits[0];
+          if (!v) throw new Error(t('新建到访后找不到它'));
+          visitId = v.id;
+          placeName = p.name;
+        } else {
+          say(tr('先选一个地点'));
+          return;
+        }
+
+        const { job } = await api.importAssign(importTarget.itemIds, visitId);
+        setImportJob(job);
+        let cur = job;
+        while (cur.state === 'running') {
+          await new Promise((r) => window.setTimeout(r, 600));
+          const s = await api.importAssignStatus(cur.id);
+          cur = s.job;
+          setImportJob(cur);
+        }
+        if (cur.state === 'error') throw new Error(cur.error || t('入库失败'));
+
+        const r = await api.importSession(importSession.id, true);
+        setImportSession(r.session);
+        setImportItems(r.items);
+        await refreshPlaces();
+        const tl = await api.timeline();
+        if (tl.first && tl.last) setTlMeta({ first: tl.first, last: tl.last, dates: tl.dates });
+        setImportTarget(null);
+        setDraft(null);
+        setPinMode(false);
+        setImportView('days');
+        setImportResume(r.session.remaining > 0 ? r.session : null);
+        const extra = cur.failed ? tr('（{n} 个失败）', { n: cur.failed }) : '';
+        say(tr('已把 {n} 个加入「{name}」{extra}', { n: cur.assigned, name: placeName, extra }));
+      } catch (e: any) {
+        const msg = e?.message || String(e);
+        setImportError(msg);
+        say(tr('入库失败：{msg}', { msg }));
+      } finally {
+        importBusyRef.current = false;
+        setImportBusy(false);
+      }
+    },
+    [importTarget, importSession, draft, isInsideChinaLoose, refreshPlaces, say, t]
+  );
+
+  // 导入扫描 / 入库进度轮询（关面板就停；服务端任务不中断）
+  useEffect(() => {
+    if (!importOpen || !importSession?.id) return;
+    const running =
+      importSession.status === 'scanning' ||
+      importSession.status === 'assigning' ||
+      importJob?.state === 'running';
+    if (!running) return;
+    let dead = false;
+    let timer: number | null = null;
+    const tick = async () => {
+      try {
+        const r = await api.importSession(importSession.id, true);
+        if (dead) return;
+        setImportSession(r.session);
+        setImportItems(r.items);
+      } catch {
+        /* 会话可能已结束 */
+      }
+      if (!dead) timer = window.setTimeout(tick, 1200);
+    };
+    timer = window.setTimeout(tick, 800);
+    return () => {
+      dead = true;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [importOpen, importSession?.id, importSession?.status, importJob?.state]);
+
+  // 「添加足迹」打开时查一次未完成的导入，用于「上次还有 N 张待整理」提醒
+  useEffect(() => {
+    if (!adding || readOnly) return;
+    let dead = false;
+    api
+      .importActive()
+      .then((r) => {
+        if (!dead) setImportResume(r.session);
+      })
+      .catch(() => {
+        /* 忽略 */
+      });
+    return () => {
+      dead = true;
+    };
+  }, [adding, readOnly]);
+
+  // 导入面板的 Esc：先退一层（定位 → 按天 → 关闭），不直接丢弃会话
+  useEffect(() => {
+    if (!importOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' && e.key !== 'Esc') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (importBusy) return;
+      if (importView === 'locate') cancelImportLocate();
+      else if (importView === 'days') setImportView('list');
+      else closeImport();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [importOpen, importView, importBusy, cancelImportLocate, closeImport]);
 
   // ── 上传队列（F-MED-10）：串行上传、逐文件进度、取消、失败重试 ──
   const [uploads, setUploads] = useState<UploadItem[]>([]);
@@ -2456,7 +2890,7 @@ export default function App() {
 
   /** 右侧抽屉（My旅迹 / 统计 / 地点 / 添加足迹 / 聚合簇 / 合并）打开时，抽屉下移让开顶部大按钮组（D-125） */
   const topbarPanelOpen = Boolean(
-    adding || detail || mergeFrom || cluster || statsOpen || myTrailOpen
+    adding || detail || mergeFrom || cluster || statsOpen || myTrailOpen || importOpen
   );
 
   /** 2026-11-15 D-461（用户要求）：手机主页按钮组下移后，把按钮组下沿写进 --actions-bottom，
@@ -3133,6 +3567,44 @@ export default function App() {
           onChange={(patch) => setDraft((d) => (d ? { ...d, ...patch } : d))}
           onSave={saveDraft}
           onCancel={exitAdd}
+          onOpenImport={() => void openImport()}
+          importRemaining={importResume?.remaining || 0}
+          onContinueImport={() => void openImport()}
+          importEnabled={authMe?.mode !== 'multi'}
+        />
+      )}
+
+      {importOpen && (
+        <ImportPanel
+          session={importSession}
+          items={importItems}
+          places={places}
+          loading={importLoading}
+          error={importError}
+          view={importView}
+          target={importTarget}
+          draft={draft}
+          job={importJob}
+          busy={importBusy}
+          uploading={importUpload}
+          onClose={closeImport}
+          onUploadFiles={(files, name) => void uploadImportFiles(files, name)}
+          onDiscard={() => void discardImport()}
+          onResume={() => void resumeImport()}
+          onStartOrganize={() => void startOrganize()}
+          onBackToList={() => setImportView('list')}
+          onLocate={startImportLocate}
+          onCancelLocate={cancelImportLocate}
+          onPickExisting={pickImportExisting}
+          onClearDraft={clearImportDraft}
+          onConfirm={(opts) => void confirmImport(opts)}
+          onDraftChange={(patch) => setDraft((d) => (d ? { ...d, ...patch } : d))}
+          onPickPoi={pickPoi}
+          onSearchPoi={async (q) => {
+            const r = await api.search(q);
+            return r.results ?? [];
+          }}
+          onFlyTo={(lng, lat, zoom) => mapApi.current?.flyTo(lng, lat, zoom ?? 13)}
         />
       )}
 

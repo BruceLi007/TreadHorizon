@@ -8,6 +8,7 @@ import ConfirmDialog from './ConfirmDialog';
 import Lightbox from './Lightbox';
 import SortToggle, { type SortOrder } from './SortToggle';
 import PlaceThumb from './PlaceThumb';
+import RowGo from './RowGo';
 import { FolderIcon } from './TreeIcons';
 import { useT, useTp } from '../i18n';
 import CloseIcon from './CloseIcon';
@@ -540,6 +541,8 @@ export default function VisitedPanel({
             : ''}
           {recentOf(p) ? ' · ' + t('最近 {date}', { date: shortDate(recentOf(p)) }) : ''}
         </span>
+        {/* D-588：行尾 ›，让「点了会跳到地图 / 打开地点」一眼可见；多选 / 分享态是勾选，不给 */}
+        {!selectMode && !shareOn && <RowGo />}
         {onAddVisit && !selectMode && !shareOn && (
           <span className="place-row-actions" onClick={(e) => e.stopPropagation()}>
             <button

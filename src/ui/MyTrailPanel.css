@@ -314,6 +314,25 @@
   outline-offset: -2px;
 }
 
+/* D-588（2026-12-06 用户反馈「看着像静态文字」）：行尾 ›，和「这一簇」同一套语言。
+   - 行本身 42 高、有 gap，箭头略小一点；
+   - 多选 / 分享态点行是勾选，不显示箭头；
+   - 带悬停操作（+ 到访 / 转为去过…）的行，悬停时让位给操作按钮。 */
+.place-row .row-go {
+  width: 18px;
+  height: 18px;
+  margin-left: 0;
+}
+
+.place-row.selectable .row-go {
+  display: none;
+}
+
+.place-row.has-actions:hover .row-go,
+.place-row.has-actions:focus-within .row-go {
+  opacity: 0;
+}
+
 /* 小封面：32×32 圆角；没有封面时 PlaceThumb 用自己的飞镖占位 */
 .place-row-cover {
   display: grid;
