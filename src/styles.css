@@ -2961,10 +2961,55 @@ html:is([data-theme='light'], [data-theme='white']) .visit.picked {
   border: 1px solid var(--line);
 }
 
+/* D-590：到访行的右侧工具组（手牌图标 + 选照片 / 编辑 / 删除），整组换行时不拆散 */
+.visit-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .visit-actions {
   display: flex;
   gap: 2px;
-  margin-left: auto;
+  margin-left: 0;
+}
+
+/* D-590：到访行里的「手牌」小图标钮（只留图标；中卡填充跟随按钮底色） */
+.visit-hand-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin-left: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg-raised);
+  color: var(--text-2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  --hand-face: var(--bg-raised);
+  transition:
+    color 140ms ease,
+    border-color 140ms ease,
+    background 140ms ease;
+}
+
+.visit-hand-btn:hover {
+  color: var(--text-1);
+  border-color: var(--text-3);
+}
+
+.visit-hand-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.visit-hand-btn svg {
+  width: 17px;
+  height: 17px;
+  display: block;
 }
 
 .visit-actions .text-btn {

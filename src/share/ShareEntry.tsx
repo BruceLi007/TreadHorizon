@@ -13,6 +13,8 @@ import { useSkyTime } from '../ui/skyTime';
 import { applyUiPrefs } from '../lib/uiPrefs';
 import { SHARE_TDT_KEY } from '../lib/site';
 import ShareKeyDialog from './ShareKeyDialog';
+import StaticShare from './StaticShare';
+import CardsShare from './CardsShare';
 import { loadShare, unlockShare, type PublicShare } from './api';
 import { buildShareSource, type ShareSource } from './shareSource';
 import { patchGuestApi, SHARE_KEY_STORAGE } from './guestApi';
@@ -95,7 +97,8 @@ export default function ShareEntry() {
       setGuestMode(true);
       setPub(r.data);
       setSource(src);
-      setStage('welcome');
+      // 2026-12-08：整体分享走原来的欢迎页；仅手牌 / 静态直接进各自的壳
+      setStage((src.manifest.mode || 'site') === 'site' ? 'welcome' : 'app');
       // 2026-12-01：内置分享 Key 后不再自动弹「填写地图 Key」，需要换的人点欢迎卡上的「更换」。
       return;
     }
@@ -113,6 +116,7 @@ export default function ShareEntry() {
   // 分享数据就绪后：App 已经在下面挂着（欢迎页盖在上面），这里持续把顶栏只读入口锁住
   useEffect(() => {
     if (!source) return;
+    if ((source.manifest.mode || 'site') !== 'site') return;
     lockHud();
     const timer = window.setInterval(lockHud, 400);
     const mo = new MutationObserver(() => lockHud());
@@ -266,6 +270,15 @@ export default function ShareEntry() {
   const exp = pub?.expiresAt
     ? new Date(pub.expiresAt).toLocaleString('zh-CN', { hour12: false })
     : '';
+
+  const mode = source.manifest.mode || 'site';
+  if (mode !== 'site') {
+    return mode === 'static' ? (
+      <StaticShare source={source} title={shareTitle} />
+    ) : (
+      <CardsShare source={source} title={shareTitle} />
+    );
+  }
 
   return (
     <>

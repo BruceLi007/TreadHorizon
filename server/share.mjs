@@ -625,8 +625,8 @@ export async function registerShareRoutes(app) {
         db.prepare(
           `INSERT INTO share (
              id, user_id, token, title, created_at, expires_at, password_hash, password_salt,
-             has_secret, bytes, item_count, media_count, app_version, cover
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             has_secret, bytes, item_count, media_count, app_version, cover, mode
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         ).run(
           shareId,
           owner,
@@ -641,7 +641,8 @@ export async function registerShareRoutes(app) {
           pkg.placeCount + pkg.visitCount + pkg.mediaCount,
           pkg.mediaCount,
           String(pkg.manifest.appVersion || '').slice(0, 30),
-          coverFile
+          coverFile,
+          ['site', 'cards', 'static'].includes(pkg.manifest.mode) ? pkg.manifest.mode : 'site'
         );
 
         return {
@@ -696,6 +697,7 @@ export async function registerShareRoutes(app) {
         hasPassword: Boolean(row.password_hash),
         // 2026-11-18 D-524：封面（分享包里选的那张）；前端走 /api/shares/:id/cover 取图
         hasCover: Boolean(row.cover),
+        mode: row.mode || 'site',
         bytes: Number(row.bytes) || 0,
         itemCount: Number(row.item_count) || 0,
         mediaCount: Number(row.media_count) || 0,

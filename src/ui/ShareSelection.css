@@ -1337,6 +1337,21 @@
   flex: none;
   white-space: nowrap;
 }
+
+/* 2026-12-08：分享展示形式徽章（仅手牌 / 静态） */
+.myshare-mode {
+  font-size: var(--fs-caption);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 7px;
+  margin-left: 6px;
+  font-weight: 400;
+  flex: none;
+  white-space: nowrap;
+}
+
 .myshare-stat {
   font-size: var(--fs-caption);
   color: var(--text-3);
@@ -1357,4 +1372,109 @@
 .myshare-expiry-btn:hover {
   border-color: var(--text-3);
   color: var(--text-1);
+}
+
+
+/* ── 2026-12-08：分享展示形式（整体 / 仅手牌 / 静态）── */
+.share-modes {
+  display: grid;
+  gap: 9px;
+  margin: 14px 0 4px;
+}
+
+.share-mode {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 16px;
+  gap: 12px;
+  align-items: start;
+  text-align: left;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-raised);
+  color: var(--text);
+  cursor: pointer;
+  font-family: var(--font-ui);
+}
+
+.share-mode:hover {
+  border-color: var(--text-3);
+}
+
+.share-mode.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
+}
+
+.share-mode-ic {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-2);
+}
+
+.share-mode-ic svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.share-mode b {
+  grid-column: 2;
+  grid-row: 1;
+  display: block;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.share-mode b em {
+  font-style: normal;
+  font-size: var(--fs-caption);
+  color: var(--accent);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 7px;
+  margin-left: 8px;
+  vertical-align: 1px;
+}
+
+.share-mode b + span {
+  grid-column: 2;
+  grid-row: 2;
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  line-height: 1.65;
+}
+
+.share-mode-dot {
+  grid-column: 3;
+  grid-row: 1;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  border-radius: 50%;
+  border: 1px solid var(--text-3);
+  position: relative;
+}
+
+.share-mode.on .share-mode-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.share-mode.on .share-mode-dot::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: var(--bg-panel);
 }

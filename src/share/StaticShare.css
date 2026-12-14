@@ -1,0 +1,133 @@
+/* 2026-12-08 静态分享页（share.mode='static'）：年度存档风
+   只展示 canvas 生成的 PNG（1080×1440），不做交互。 */
+
+/* 2026-12-14：静态分享是长图列表 —— 全局 styles.css 给正式版地图的 `body{overflow:hidden}` +
+   `html,body,#root{height:100%}` 会让手机滚不动（看不到完整图片）；StaticShare 挂载期间放开纵向滚动。 */
+html[data-share-scroll='1'],
+html[data-share-scroll='1'] body,
+html[data-share-scroll='1'] #root {
+  height: auto;
+  min-height: 100%;
+}
+
+html[data-share-scroll='1'] {
+  overflow-y: auto;
+}
+
+html[data-share-scroll='1'] body {
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.static-share {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 10% -10%, rgba(232, 180, 106, 0.18), transparent 60%),
+    radial-gradient(700px 360px at 100% 0%, rgba(127, 178, 166, 0.14), transparent 60%),
+    #f3ecdf;
+  color: #3a2c1e;
+  font-family: var(--font-ui);
+  padding: 28px 18px 70px;
+}
+
+.static-head {
+  max-width: 720px;
+  margin: 0 auto 24px;
+  text-align: center;
+}
+
+.static-brand {
+  font-size: var(--fs-caption);
+  letter-spacing: 0.26em;
+  color: #9a8b74;
+}
+
+.static-head h1 {
+  margin: 10px 0 6px;
+  font-size: var(--fs-h1);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.static-head p {
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: 1.7;
+  color: #7c6c56;
+}
+
+.static-head .static-hint {
+  margin-top: 8px;
+  color: #9a8b74;
+}
+
+.static-error {
+  max-width: 560px;
+  margin: 30px auto;
+  padding: 14px 16px;
+  border: 1px solid #e2c9b0;
+  border-radius: 12px;
+  background: #fff6ea;
+  color: #9a4a2a;
+  text-align: center;
+}
+
+.static-list {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.static-item {
+  margin: 0;
+}
+
+.static-item img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+  box-shadow: 0 18px 50px rgba(64, 44, 20, 0.22);
+  background: #fff;
+}
+
+.static-item figcaption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 9px;
+  padding: 0 4px;
+  font-size: var(--fs-caption);
+  color: #8a7962;
+}
+
+.static-item figcaption a {
+  color: #b07a3a;
+  text-decoration: none;
+  flex: none;
+}
+
+.static-item figcaption a:hover {
+  text-decoration: underline;
+}
+
+.static-loading {
+  padding: 60px 0;
+  text-align: center;
+  color: #9a8b74;
+  font-size: var(--fs-meta);
+}
+
+@media (max-width: 600px) {
+  .static-share {
+    padding: 20px 12px 50px;
+  }
+
+  .static-list {
+    gap: 18px;
+  }
+}

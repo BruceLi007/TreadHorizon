@@ -19,6 +19,7 @@ import { mediaColOptions, type MediaCols } from './settings/types';
 import { FolderIcon } from './TreeIcons';
 import Segmented from './Segmented';
 import CloseIcon from './CloseIcon';
+import HandIcon from './HandIcon';
 import DatePicker from './DatePicker';
 import ConfirmDialog from './ConfirmDialog';
 import MoveMediaDialog from './MoveMediaDialog';
@@ -50,6 +51,10 @@ interface Props {
   /** 2026-11-10 D-350：侧栏上传摘要的「在设置中查看」→ 打开 设置 → 上传 */
   onOpenUploadSettings: () => void;
   onOpenLightbox: (visitId: string, index: number) => void;
+  /** D-590：用手牌方式看这次到访的照片（分享页也有；不传则不显示图标） */
+  onOpenHandCards?: (visitId: string) => void;
+  /** 2026-12-08 用户要求：把详情里当前选中的到访告诉 App（地图浮钮按这次到访打开手牌） */
+  onActiveVisitChange?: (visitId: string | null) => void;
   onChanged: () => void;
   onDeleted: () => void;
   /** 媒体删除后给 App 一个 toast 提示（已移到回收站） */
@@ -332,6 +337,8 @@ export default function Sidebar({
   onToast,
   onOpenUploadSettings,
   onOpenLightbox,
+  onOpenHandCards,
+  onActiveVisitChange,
   onChanged,
   onDeleted,
   onTrashed,
@@ -354,6 +361,8 @@ export default function Sidebar({
   /** 到访列表滚动容器：点「+ 添加一次到访」时把新表单滚到视口顶部 */
   const visitsRef = useRef<HTMLDivElement | null>(null);
   const [target, setTarget] = useState<string | null>(detail.visits[0]?.id ?? null);
+  /** 2026-12-08：true = 用户自己点过某一行到访（地图浮钮只在这种情况下认这个「选中」） */
+  const pickedVisitRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -439,6 +448,7 @@ export default function Sidebar({
     setSecretOn(detail.secret === 1);
     setHomeOn(detail.home === 1);
     setTarget(detail.visits[0]?.id ?? null);
+    pickedVisitRef.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.id]);
 
@@ -454,6 +464,11 @@ export default function Sidebar({
 
   const region = [tp(detail.province), detail.city, detail.county].filter(Boolean).join(' · ');
   const activeVisit = detail.visits.find((v) => v.id === (target ?? detail.visits[0]?.id));
+
+  /** 2026-12-08 用户要求：选中的到访上报给 App，地图浮钮据此打开这次到访的手牌 */
+  useEffect(() => {
+    onActiveVisitChange?.(pickedVisitRef.current ? activeVisit?.id ?? null : null);
+  }, [activeVisit?.id, onActiveVisitChange]);
   const total = detail.visits.reduce((n, v) => n + v.media.length, 0);
 
   /**
@@ -1488,7 +1503,9 @@ export default function Sidebar({
                   }
                   // 2026-11-15 D-439：正在给别的到访选照片时，点到另一个到访先退出选照片
                   if (mediaSelectVisit && mediaSelectVisit !== v.id) exitMediaSelect();
+                  pickedVisitRef.current = true;
                   setTarget(v.id);
+                  onActiveVisitChange?.(v.id);
                 }}
                 onKeyDown={
                   visitSelectMode
@@ -1541,6 +1558,26 @@ export default function Sidebar({
                       {v.title && <span className="vtitle">{v.title}</span>}
                       {v.rating ? <span className="rate">{'★'.repeat(v.rating)}</span> : null}
                       <span className="n">{v.media.length}</span>
+                      <div className="visit-tools">
+                      {/* D-590：用手牌方式看这次到访的照片（只留图标，点击不切换选中的到访） */}
+                      {onOpenHandCards &&
+                        editingVisit !== v.id &&
+                        !visitSelectMode &&
+                        mediaSelectVisit !== v.id &&
+                        v.media.some((m) => m.kind === 'photo') && (
+                          <button
+                            type="button"
+                            className="visit-hand-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenHandCards(v.id);
+                            }}
+                            title={t('手牌看照片')}
+                            aria-label={t('手牌看照片')}
+                          >
+                            <HandIcon size={17} strokeWidth={1.4} />
+                          </button>
+                        )}
                       {editingVisit !== v.id && !readOnly && !visitSelectMode && mediaSelectVisit !== v.id && (
                       <div className="visit-actions">
                         {/* 2026-11-15 D-439（用户要求）：到访内照片多选 —— 批量移到回收站 */}
@@ -1576,6 +1613,7 @@ export default function Sidebar({
                         </button>
                       </div>
                       )}
+                      </div>
                     </div>
 
                     {(v.companions?.length ?? 0) > 0 && (

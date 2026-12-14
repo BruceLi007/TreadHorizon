@@ -401,6 +401,17 @@ const dict: Dict = {
   '调用栈': 'Stack trace',
   '组件栈': 'Component stack',
   '重新加载': 'Reload',
+
+  // ── D-590 手牌展示 ──
+  '手牌看照片': 'View photos as cards',
+  '第 {n} / {total} 次到访': 'Visit {n} of {total}',
+  '第 {n} / {total} 站': 'Stop {n} of {total}',
+  '全部 {n} 张': 'All {n} photos',
+  '上一站': 'Previous stop',
+  '下一站': 'Next stop',
+  '这次到访还没有照片': 'No photos in this visit yet',
+  '还没有带照片的到访': 'No visits with photos yet',
+  '点一张回到那张': 'Tap a photo to return to it',
 };
 
 export default dict;

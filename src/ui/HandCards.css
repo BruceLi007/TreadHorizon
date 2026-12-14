@@ -1,0 +1,626 @@
+/* ── 手牌展示（D-590）──────────────────────────────────────────
+   纸感白卡 + 暗底；卡片尺寸由 JS 按舞台宽度算（--hc-w / --hc-h）。
+   分享页与本地正式界面共用。 */
+
+.hc-root {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  color: #fffdf6;
+  font-family: var(--font-ui);
+}
+
+.hc-backdrop {
+  position: absolute;
+  inset: 0;
+  /* 2026-12-08 用户实测：原来 0.94 几乎全黑，调透后能看见底下的地图 / 页面 */
+  background: rgba(8, 10, 14, 0.74);
+}
+
+.hc-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* 2026-12-08 用户实测：整组内容（标题 + 卡 + 上下按钮）在视口里居中，不再上下铺开 */
+  justify-content: center;
+  padding: max(24px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
+  /* clip：hidden 仍是可编程滚动容器，按钮 scrollIntoView 会把内容滚偏 */
+  overflow: hidden;
+  overflow: clip;
+}
+
+.hc-close {
+  position: absolute;
+  right: 16px;
+  top: 52px;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 253, 246, 0.14);
+  color: #fffdf6;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.hc-close:hover {
+  background: rgba(255, 253, 246, 0.24);
+}
+
+/* 2026-12-08 用户要求：手牌页的关闭 X 挪到整组内容正下方居中；
+   放大单张（.hc-viewer）里的关闭仍固定在右上角（.hc-viewer-close）。 */
+.hc-stage > .hc-close {
+  position: static;
+  margin: 16px 0 0;
+  flex: none;
+}
+
+.hc-head {
+  width: min(100%, 720px);
+  /* 上下文字 / 按钮与照片的间距：窄屏收紧、大屏放宽 */
+  margin-bottom: clamp(34px, 6.2vh, 60px);
+  padding-top: 0;
+  flex: none;
+  text-align: center;
+}
+
+.hc-kicker {
+  font-size: var(--fs-meta);
+  letter-spacing: 0.14em;
+  color: rgba(255, 253, 246, 0.62);
+}
+
+.hc-title {
+  margin: 6px 0 0;
+  font-size: var(--fs-display);
+  line-height: 1.16;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hc-sub {
+  margin-top: 4px;
+  font-size: var(--fs-body);
+  color: rgba(255, 253, 246, 0.66);
+}
+
+.hc-fan {
+  position: relative;
+  width: var(--hc-w);
+  height: var(--hc-h);
+  margin: 0;
+  flex: none;
+  touch-action: none;
+  user-select: none;
+}
+
+.hc-card {
+  position: absolute;
+  inset: 0;
+  padding: 9px 9px 0;
+  border-radius: 12px;
+  background: #fffdf8;
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.42), 0 2px 6px rgba(0, 0, 0, 0.22);
+  transform-origin: 50% 92%;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+  will-change: transform;
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.hc-card.is-center {
+  cursor: zoom-in;
+}
+
+.hc-photo {
+  width: 100%;
+  flex: none;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #e9dcc9;
+}
+
+.hc-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.hc-foot {
+  height: 30px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.hc-foot b {
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  color: #3a2c1e;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hc-foot em {
+  font-style: normal;
+  flex: none;
+  font-size: var(--fs-caption);
+  color: #9a8878;
+  letter-spacing: 0.04em;
+}
+
+.hc-meta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: clamp(30px, 5.2vh, 52px);
+  font-size: var(--fs-meta);
+  color: rgba(255, 253, 246, 0.82);
+}
+
+.hc-nav {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 253, 246, 0.12);
+  color: #fffdf6;
+  font-size: var(--fs-h2);
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.hc-nav:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.hc-count {
+  letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
+}
+
+.hc-all {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #fffdf6;
+  color: #3a2c1e;
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.hc-note {
+  flex: none;
+  max-width: 560px;
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: var(--fs-body);
+  line-height: 1.7;
+  color: rgba(255, 253, 246, 0.62);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hc-stations {
+  width: min(100%, 720px);
+  flex: none;
+  display: flex;
+  align-items: center;
+  /* 2026-12-08 用户实测：上一站 / 下一站只留按钮文字，整组居中、贴近卡片 */
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 0;
+}
+
+.hc-station {
+  min-width: 0;
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 253, 246, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 253, 246, 0.1);
+  color: #fffdf6;
+  font-size: var(--fs-meta);
+  line-height: 1.35;
+  text-align: center;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hc-station:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.hc-station-mid {
+  flex: none;
+  font-size: var(--fs-caption);
+  letter-spacing: 0.12em;
+  opacity: 0.5;
+}
+
+.hc-empty {
+  margin: auto;
+  font-size: var(--fs-body);
+  color: rgba(255, 253, 246, 0.7);
+}
+
+/* 单张放大 */
+.hc-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(8, 10, 14, 0.95);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.hc-viewer-close {
+  top: 24px;
+}
+
+.hc-viewer-box {
+  text-align: center;
+  max-width: 92vw;
+}
+
+.hc-viewer-box img {
+  display: block;
+  max-width: 86vw;
+  max-height: 62vh;
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+  border: 7px solid #fffdf8;
+  border-radius: 4px;
+  background: #e9dcc9;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+.hc-viewer-cap {
+  margin-top: 14px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: #fffaf0;
+  font-size: var(--fs-body);
+}
+
+.hc-viewer-cap em {
+  font-style: normal;
+  color: rgba(255, 250, 240, 0.55);
+}
+
+.hc-viewer-cap span {
+  font-size: var(--fs-meta);
+  color: rgba(255, 250, 240, 0.45);
+  letter-spacing: 0.12em;
+}
+
+.hc-viewer-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 253, 246, 0.1);
+  color: #fffdf6;
+  font-size: var(--fs-h1);
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.hc-viewer-nav.l {
+  left: 14px;
+}
+
+.hc-viewer-nav.r {
+  right: 14px;
+}
+
+.hc-viewer-nav:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+/* 照片墙：背景透明（复用下面那层 0.74 的暗底），打开时把手牌舞台藏起来 */
+.hc-stage.is-wall-open {
+  visibility: hidden;
+}
+
+.hc-wall {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: transparent;
+  color: #fffdf6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(24px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
+}
+
+/* 2026-12-08 用户实测：照片墙的标题 / 关闭 / 底部提示收进和卡片页同宽的居中窗口 */
+.hc-wall-window {
+  width: min(100%, 720px);
+  max-height: min(760px, calc(100vh - 48px));
+  max-height: min(760px, calc(100dvh - 48px));
+  display: flex;
+  flex-direction: column;
+}
+
+/* 2026-12-08 用户要求：全部照片的标题 / 字号 / 关闭位置和手牌页保持一致 */
+.hc-wall-close {
+  position: static;
+  align-self: center;
+  margin: 16px 0 0;
+  flex: none;
+}
+
+.hc-wall-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0;
+  overscroll-behavior: contain;
+}
+
+.hc-wall-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.hc-wall-item {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #eee3d2;
+  cursor: pointer;
+}
+
+.hc-wall-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hc-wall-item.cur {
+  box-shadow: inset 0 0 0 3px #fffdf6;
+}
+
+/* 地图上的圆形手牌按钮：时间轴正上方居中（面板打开时由 App 直接不渲染） */
+.hand-fab {
+  position: fixed;
+  left: 50%;
+  margin-left: -22px;
+  bottom: calc(20px + var(--tl-h, 96px));
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgba(20, 30, 50, 0.06);
+  border-radius: 50%;
+  background: #fffdf8;
+  color: #1f242b;
+  box-shadow: 0 6px 18px rgba(20, 30, 50, 0.22), 0 1px 2px rgba(20, 30, 50, 0.12);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 21;
+  --hand-face: #fffdf8;
+}
+
+.hand-fab:hover {
+  background: #fff;
+}
+
+.hand-fab:active {
+  transform: translateY(1px);
+}
+
+.hand-fab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.hand-fab svg {
+  width: 27px;
+  height: 27px;
+  display: block;
+}
+
+@media (max-width: 760px) {
+  /* 时间轴在手机端更高；--tl-h 由 Timeline 挂载后写入，首帧用 128 兜底，避免按钮压到时间轴 */
+  .hand-fab {
+    bottom: calc(20px + var(--tl-h, 128px));
+  }
+
+  .hc-stage {
+    padding: max(20px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom));
+  }
+
+  .hc-station {
+    padding: 8px 14px;
+  }
+}
+
+/* 2026-12-08 用户要求：桌面端面板打开时保留浮钮（右侧抽屉不挡时间轴上方）；
+   但抽屉宽 520 / 632 且靠右，窄窗口会和居中的浮钮重叠，这里 ≤1120px 仍隐藏，
+   避免面板边缘露出半颗按钮。手机（≤760）是 62vh 底部抽屉，同样隐藏。 */
+@media (max-width: 1120px) {
+  .app.app-panel-open .hand-fab {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .hand-fab {
+    width: 40px;
+    height: 40px;
+    margin-left: -20px;
+  }
+
+  .hand-fab svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* ── 2026-12-14（仅手牌分享 v2，用户手机实测）：照小红书工具站内页 ──────────────
+   地图 / 天空留在后面全亮；手牌浮在屏高 48% 居中（卡宽 = 屏宽 × 0.55），
+   计数行贴在卡组下方 16px。HUD「我在 + 城市」、上一站 / 下一站、品牌角标在地图层（ShareMap）。 */
+.hc-root.is-map {
+  pointer-events: none;
+  color: #4a3a2a;
+}
+
+.hc-root.is-map .hc-backdrop {
+  display: none;
+}
+
+.hc-root.is-map .hc-stage {
+  position: absolute;
+  inset: 0;
+  display: block;
+  padding: 0;
+  overflow: visible;
+  pointer-events: none;
+  /* 卡宽 / 卡高由 JS 写进 root 的 --hc-w / --hc-h */
+}
+
+.hc-root.is-map .hc-fan {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  width: var(--hc-w);
+  height: var(--hc-h);
+  margin-left: calc(var(--hc-w) / -2);
+  margin-top: calc(var(--hc-h) / -2);
+  pointer-events: auto;
+}
+
+.hc-root.is-map .hc-meta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% + var(--hc-h) / 2 + 16px);
+  margin: 0;
+  justify-content: center;
+  gap: 0;
+  pointer-events: none;
+}
+
+.hc-root.is-map .hc-meta > * {
+  pointer-events: auto;
+}
+
+.hc-root.is-map .hc-count {
+  margin: 0 12px;
+  font-size: var(--fs-meta);
+  color: #8a745c;
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hc-root.is-map[data-sky='night'] .hc-count {
+  color: #a9b3d2;
+}
+
+.hc-root.is-map .hc-nav {
+  width: 28px;
+  height: 28px;
+  margin: 0 8px;
+  background: rgba(255, 253, 247, 0.8);
+  color: #4a3a2a;
+  font-size: var(--fs-h2);
+  box-shadow: 0 3px 10px rgba(74, 52, 30, 0.14);
+}
+
+.hc-root.is-map .hc-nav:disabled {
+  opacity: 0.25;
+}
+
+.hc-root.is-map .hc-all {
+  padding: 4px 11px;
+  border: 1px dashed rgba(120, 92, 62, 0.45);
+  background: rgba(255, 253, 247, 0.9);
+  color: #4a3a2a;
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  letter-spacing: 0.5px;
+  box-shadow: 0 2px 6px rgba(74, 52, 30, 0.1);
+}
+
+/* 放大页 / 照片墙（地图版）：放大页跟工具一样用 0.86 暗底；照片墙是浅底整页 */
+.hc-root.is-map .hc-viewer {
+  pointer-events: auto;
+  background: rgba(14, 18, 26, 0.86);
+}
+
+.hc-root.is-map .hc-wall {
+  pointer-events: auto;
+  background: #fffbf4;
+  color: #4a3a2a;
+}
+
+.hc-root.is-map .hc-wall-window {
+  position: relative;
+}
+
+.hc-root.is-map .hc-wall .hc-kicker,
+.hc-root.is-map .hc-wall .hc-sub {
+  color: #8a745c;
+}
+
+.hc-root.is-map .hc-wall .hc-title {
+  color: #4a3a2a;
+}
+
+.hc-root.is-map .hc-wall-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  margin: 0;
+  background: rgba(20, 40, 60, 0.07);
+  color: #4a3a2a;
+}

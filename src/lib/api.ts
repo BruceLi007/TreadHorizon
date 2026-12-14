@@ -1169,6 +1169,8 @@ export interface MyShareRow {
   hasPassword: boolean;
   /** 有没有封面（取图走 shareCoverUrl(id)） */
   hasCover?: boolean;
+  /** 2026-12-08：分享展示形式 site / cards / static */
+  mode?: 'site' | 'cards' | 'static';
   bytes: number;
   itemCount: number;
   mediaCount: number;
@@ -1244,6 +1246,8 @@ export interface ShareExportStartInput {
   /** 直传时的有效期：1h / 24h / 7d / forever / custom */
   expiresIn?: string;
   expiresHours?: number;
+  /** 2026-12-08：分享展示形式 site（整体）/ cards（仅手牌）/ static（静态图） */
+  mode?: 'site' | 'cards' | 'static';
 }
 
 export interface ShareExportStatus {

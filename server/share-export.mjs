@@ -218,6 +218,8 @@ export function startShareExport(body = {}, owner = null) {
   const includeNotes = body.includeNotes !== false;
   const includeCompanions = body.includeCompanions !== false;
   const title = String(body.title || '').slice(0, 200);
+  /** 2026-12-08：分享展示形式 site（整体）/ cards（仅手牌）/ static（静态图） */
+  const mode = ['site', 'cards', 'static'].includes(body.mode) ? body.mode : 'site';
 
   const jobId = randomUUID();
   const job = {
@@ -225,6 +227,7 @@ export function startShareExport(body = {}, owner = null) {
     state: 'running',
     dir,
     title,
+    mode,
     displayName: String(body.displayName || '').slice(0, 100),
     includeNotes,
     includeCompanions,
@@ -449,6 +452,7 @@ async function runExportJob(job) {
       createdAt: now(),
       // D-424：导出不填标题（分享时在上传弹窗里填，可改）；不再回退成日期范围
       title: job.title || '',
+      mode: job.mode || 'site',
       sharer: { displayName: displayNameOf(job, owner) },
       counts: { places: placeOut.length, visits: visitCount, photos: photoCount },
       places: placeOut,

@@ -9,6 +9,20 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- 2026-12-08：静态分享复用 annual-report 的 canvas 渲染器（cardPng / handPng） -->
+    <script>
+      window.TH = window.TH || {
+        util: {
+          el: function (tag, cls, text) {
+            var e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text != null) e.textContent = text;
+            return e;
+          },
+        },
+      };
+    </script>
+    <script src="/share-static/share.js"></script>
     <script type="module" src="/src/share/main.tsx"></script>
   </body>
 </html>

@@ -5,6 +5,18 @@
  * 原文件里的中文分段注释因此丢失，后续改动请随手补注释。
  */
 
+/* 2026-12-08：静态分享的 canvas 渲染器（annual-report/share.js）用这两份字体 */
+@font-face {
+  font-family: 'TM UI Maoken';
+  src: url('/share-static/assets/fonts/maoken-subset.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'TM City Tiejili';
+  src: url('/share-static/assets/fonts/tiejili-city.woff2') format('woff2');
+  font-display: swap;
+}
+
 html,body,#root {
   min-height:100%
 }

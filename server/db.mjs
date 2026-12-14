@@ -327,6 +327,8 @@ addColumnIfMissing('place', 'snapshot', 'snapshot INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('visit', 'snapshot', 'snapshot INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('media', 'snapshot', 'snapshot INTEGER NOT NULL DEFAULT 0');
 addColumnIfMissing('share', 'cover', 'cover TEXT');
+// 2026-12-08 D-590：分享展示形式 site / cards / static；老分享补列后默认 site
+addColumnIfMissing('share', 'mode', "mode TEXT NOT NULL DEFAULT 'site'");
 addColumnIfMissing('share', 'deleted_at', 'deleted_at INTEGER');
 
 // 上面补列之后才能建索引（老库的建表语句里没有 user_id 列）

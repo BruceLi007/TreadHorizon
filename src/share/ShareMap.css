@@ -1,0 +1,472 @@
+/* 2026-12-08（D-591 追加）仅手牌分享的年度存档地图
+   2026-12-14 按用户手机实测重做视觉：天空 = 主项目欢迎页四套天光（.lb-sky-* + LoginSkyOrb），
+   地图 = annual-report 的透明底插画（1600×900 设计位，靠 transform 运镜），标点 = 76×30 省色卡。 */
+
+.cm-root {
+  --cm-top: max(64px, calc(env(safe-area-inset-top) + 48px));
+  position: fixed;
+  inset: 0;
+  /* clip 不是 hidden：hidden 仍是可编程滚动容器，按钮 scrollIntoView 会把地图整体滚偏 */
+  overflow: hidden;
+  overflow: clip;
+  color: #3a2c1e;
+  font-family: var(--font-ui);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 天空层（.lb-sky-layer / .lb-sky-* 来自 LoginBackdrop.css） */
+.cm-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.cm-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* 相机层：screen = map * k + t（transform-origin 0 0） */
+.cm-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1600px;
+  height: 900px;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.cm-map-img {
+  display: block;
+  width: 1600px;
+  height: 900px;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+/* ── 标点（HTML 覆盖层，不随地图缩放；照 annual-report pins.js 的尺寸） ── */
+
+.cm-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cm-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 2;
+}
+
+/* 手牌打开时地图是静止的（和小红书工具站内页一致），标点不再可点 */
+.cm-root.is-cards .cm-pin {
+  pointer-events: none;
+}
+
+.cm-pin.is-on {
+  z-index: 3;
+}
+
+.cm-pin-mark {
+  position: absolute;
+  left: -15px;
+  top: -30px;
+  width: 30px;
+  height: 30px;
+  display: block;
+  transform-origin: 50% 100%;
+  filter: drop-shadow(0 2px 4px rgba(40, 30, 20, 0.35));
+}
+
+.cm-pin-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 同城多站 = 聚合簇（左 / 右 ±20° × 0.76，中间 0.80 压在最上面） */
+.cm-cluster {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+
+.cm-cl-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.cm-cluster .cl-l {
+  transform: rotate(-20deg) scale(0.76);
+}
+
+.cm-cluster .cl-r {
+  transform: rotate(20deg) scale(0.76);
+}
+
+.cm-cluster .cl-c {
+  transform: scale(0.8);
+}
+
+/* 标签卡：76×30 省色底 + 68×23 白条（省 7 / 市 11），照原件 */
+.cm-pin-card {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  width: 76px;
+  height: 30px;
+  margin-left: -38px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 12px rgba(30, 50, 80, 0.28);
+  display: flex;
+  align-items: flex-end;
+  opacity: 0;
+  transform: translateY(6px) scale(0.9);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 160ms ease,
+    transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  zoom: 0.9;
+}
+
+.cm-root:not(.is-cards) .cm-pin-card {
+  zoom: 0.78;
+}
+
+.cm-pin.has-label .cm-pin-card,
+.cm-pin.is-on .cm-pin-card {
+  opacity: 1;
+  transform: none;
+}
+
+.cm-pin-strip {
+  width: 68px;
+  height: 23px;
+  margin: 0 auto 1.5px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.88);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.cm-pin-strip em {
+  font-style: normal;
+  font-size: min(var(--fs-caption), 8px);
+  line-height: 1.15;
+  color: #4a5a6a;
+  letter-spacing: 0.2px;
+}
+
+.cm-pin-strip b {
+  font-size: min(var(--fs-meta), 11px);
+  line-height: 1.2;
+  font-weight: 700;
+  color: #17202a;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+/* ── 全览页头部 / 底部提示 ─────────────────────────────────────── */
+
+.cm-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: max(14px, env(safe-area-inset-top)) 16px 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.cm-back {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0 0 2px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 253, 248, 0.84);
+  color: #3a2c1e;
+  font-size: var(--fs-h1);
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.cm-heading {
+  padding-top: 1px;
+  text-shadow: 0 1px 10px rgba(255, 250, 240, 0.7);
+}
+
+.cm-kicker {
+  margin: 0;
+  font-size: var(--fs-caption);
+  letter-spacing: 0.26em;
+  color: #8a745c;
+}
+
+.cm-heading h1 {
+  margin: 4px 0 2px;
+  font-family: 'TM UI Maoken', var(--font-ui);
+  font-size: clamp(20px, 3.6vw, 30px);
+  font-weight: 400;
+  line-height: 1.12;
+  color: #3a2e22;
+  letter-spacing: 0.01em;
+}
+
+.cm-sub {
+  margin: 0;
+  font-size: var(--fs-caption);
+  letter-spacing: 0.06em;
+  color: #6f6558;
+}
+
+.cm-hint {
+  position: absolute;
+  left: 50%;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 15px;
+  border-radius: 999px;
+  background: rgba(20, 26, 40, 0.55);
+  color: #fff8ea;
+  font-size: var(--fs-meta);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px rgba(20, 26, 40, 0.22);
+  transition:
+    opacity 300ms ease,
+    transform 300ms ease;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.cm-hint.is-off {
+  opacity: 0;
+  transform: translateX(-50%) translateY(8px);
+}
+
+/* 夜间 / 日落把头部文字换成奶油色（同 annual-report 的 data-sky 规则） */
+.cm-root[data-sky='sunset'] .cm-kicker,
+.cm-root[data-sky='night'] .cm-kicker,
+.cm-root[data-sky='sunset'] .cm-sub,
+.cm-root[data-sky='night'] .cm-sub {
+  color: rgba(255, 250, 240, 0.82);
+}
+
+.cm-root[data-sky='sunset'] .cm-heading h1,
+.cm-root[data-sky='night'] .cm-heading h1 {
+  color: #fffaf0;
+  text-shadow: 0 2px 14px rgba(6, 14, 34, 0.5);
+}
+
+.cm-root[data-sky='sunset'] .cm-heading,
+.cm-root[data-sky='night'] .cm-heading {
+  text-shadow: 0 1px 10px rgba(10, 20, 40, 0.45);
+}
+
+/* ── 站内页：日期 · 季节 / 我在 + 城市（照 annual-report .st-*） ── */
+
+.cm-hud {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: var(--cm-top) 22px 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.cm-hud-date {
+  margin: 0;
+  font-size: var(--fs-h2);
+  letter-spacing: 1.2px;
+  color: rgba(255, 250, 240, 0.92);
+  text-shadow: 0 1px 10px rgba(10, 20, 40, 0.5);
+}
+
+.cm-hud-line {
+  margin: 16px 0 0;
+  display: flex;
+  align-items: flex-end;
+}
+
+.cm-hud-line em {
+  font-style: normal;
+  font-size: var(--fs-h2);
+  letter-spacing: 2px;
+  color: rgba(255, 250, 240, 0.9);
+  margin-right: 10px;
+  padding-bottom: 14px;
+  text-shadow: 0 1px 10px rgba(10, 20, 40, 0.5);
+}
+
+.cm-hud-city {
+  font-family: 'TM City Tiejili', var(--font-ui);
+  font-size: clamp(42px, 14vw, 58px);
+  line-height: 1;
+  font-weight: 400;
+  letter-spacing: 2px;
+  color: #fffaf0;
+  text-shadow: 0 2px 18px rgba(6, 14, 34, 0.55);
+}
+
+.cm-root[data-sky='sunrise'] .cm-hud-date,
+.cm-root[data-sky='noon'] .cm-hud-date,
+.cm-root[data-sky='sunrise'] .cm-hud-line em,
+.cm-root[data-sky='noon'] .cm-hud-line em {
+  color: rgba(58, 46, 34, 0.82);
+  text-shadow: 0 1px 8px rgba(255, 250, 240, 0.6);
+}
+
+.cm-root[data-sky='sunrise'] .cm-hud-city,
+.cm-root[data-sky='noon'] .cm-hud-city {
+  color: #3a2e22;
+  text-shadow: 0 2px 14px rgba(255, 250, 240, 0.55);
+}
+
+/* 站内页右上角收起手牌（和小红书工具 viewer 的 ✕ 同一档） */
+.cm-card-close {
+  position: absolute;
+  right: 14px;
+  top: var(--cm-top);
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 26, 40, 0.3);
+  color: #fffaf0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 7;
+}
+
+.cm-card-close:hover {
+  background: rgba(20, 26, 40, 0.42);
+}
+
+/* 上一站 / 下一站：文字按钮（不是胶囊），照 annual-report .stnav */
+.cm-stnav {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: space-between;
+  padding: 0 26px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.cm-stnav-btn {
+  pointer-events: auto;
+  border: 0;
+  background: none;
+  padding: 8px 4px;
+  color: #f3ecdd;
+  font: inherit;
+  font-size: clamp(13px, 3.8vw, 15px);
+  letter-spacing: 2px;
+  text-shadow: 0 1px 10px rgba(6, 14, 34, 0.6);
+  cursor: pointer;
+}
+
+.cm-stnav-btn[disabled] {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.cm-root[data-sky='sunrise'] .cm-stnav-btn,
+.cm-root[data-sky='noon'] .cm-stnav-btn {
+  color: #3a2e22;
+  text-shadow: 0 1px 8px rgba(255, 250, 240, 0.6);
+}
+
+.cm-stnav-btn.is-last {
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(20, 26, 40, 0.52);
+  color: #fff8ea;
+  font-weight: 700;
+  text-shadow: none;
+}
+
+.cm-root[data-sky='sunrise'] .cm-stnav-btn.is-last,
+.cm-root[data-sky='noon'] .cm-stnav-btn.is-last {
+  background: rgba(255, 250, 240, 0.78);
+  color: #3a2e22;
+  text-shadow: none;
+}
+
+/* 站内页底部品牌角标（annual-report #brandbar） */
+.cm-brand {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.cm-brand img {
+  display: block;
+  width: 210px;
+  height: auto;
+  opacity: 0.95;
+}
+
+@media (max-width: 760px) {
+  .cm-top {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .cm-hud {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+
+  .cm-stnav {
+    padding: 0 22px;
+  }
+
+  .cm-brand img {
+    width: 190px;
+  }
+}

@@ -47,6 +47,8 @@ import { readSkyPref, SKY_PREF_KEY, type SkyMode } from './ui/skyTime';
 import SecretPrompt from './ui/SecretPrompt';
 import ShareConfirmDialog from './ui/ShareConfirmDialog';
 import ShareUploadDialog from './ui/ShareUploadDialog';
+import HandCards from './ui/HandCards';
+import HandIcon from './ui/HandIcon';
 import { api, type CloudStatus } from './lib/api';
 import { isGuestMode } from './share/guestFlag';
 import {
@@ -282,6 +284,8 @@ export default function App() {
   detailRef.current = detail;
   /** 详情来路（D-290）：标题栏「← 返回」回到地图 / My旅迹列表 / 这一簇 */
   const [detailSource, setDetailSource] = useState<DetailSource>('map');
+  /** 2026-12-08 用户要求：地点详情里当前选中的到访 —— 地图浮钮按这次到访打开手牌 */
+  const [detailVisitId, setDetailVisitId] = useState<string | null>(null);
   /** 从聚合簇点进成员时记下簇快照，返回时恢复「这一簇」面板（D-290） */
   const [parkedCluster, setParkedCluster] = useState<Cluster | null>(null);
   /** 详情面包屑 → My旅迹的定位请求（D-290）：展开到省 / 市并高亮地点行 */
@@ -292,6 +296,8 @@ export default function App() {
   const [saving, setSaving] = useState(false);
 
   const [lightbox, setLightbox] = useState<{ visitId: string; index: number } | null>(null);
+  /** D-590：手牌展示（地点 + 从哪次到访打开；地点详情里的「手牌」/ 地图浮钮都走这里） */
+  const [handCards, setHandCards] = useState<{ place: PlaceDetail; visitId: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** 设置窗口打开时默认落在哪个分类（2026-11-07 D-224：点头像 / 名称 → 设置 · 账号） */
@@ -1219,6 +1225,59 @@ export default function App() {
       void openPlaceById(id);
     },
     [openPlaceById]
+  );
+
+  /**
+   * D-590：打开手牌展示。
+   * - 指定 placeId / visitId：从这次到访开始（到访行图标 / 地点详情）；
+   * - 不指定且打开了地点详情（地图浮钮）：优先翻**详情里当前选中的到访**，
+   *   选中行没有照片时只提示、不悄悄跳到别的到访；
+   * - 不指定也没有详情：按「最近去过」倒序，只考虑**有照片的地点**，从它最近一次有照片的到访开始。
+   * 2026-12-08 用户实测修复：原来直接取最近去过的那一个地点，最近一次到访常常还没照片
+   * （例：杭州最近一次到访没有照片），点浮钮只会弹一句「这次到访还没有照片」——现在跳过这类地点。
+   */
+  const openHandCards = useCallback(
+    async (placeId?: string, visitId?: string) => {
+      const ids: string[] = [];
+      let wantVisitId = visitId;
+      if (placeId) ids.push(placeId);
+      else if (detail) {
+        ids.push(detail.id);
+        if (!wantVisitId && detailVisitId && detail.visits.some((v) => v.id === detailVisitId)) {
+          wantVisitId = detailVisitId;
+        }
+      } else {
+        const latestPhotoPlaces = [...places]
+          .filter((p) => (p.photos ?? 0) > 0 && p.last_date)
+          .sort((a, b) => String(b.last_date || '').localeCompare(String(a.last_date || '')));
+        ids.push(...latestPhotoPlaces.map((p) => p.id));
+      }
+      for (const id of ids) {
+        let pd: PlaceDetail | null = detail && detail.id === id ? detail : null;
+        if (!pd) {
+          try {
+            pd = await api.place(id);
+          } catch {
+            continue;
+          }
+        }
+        const visitable = [...pd.visits]
+          .filter((v) => (v.media || []).some((m) => m.kind === 'photo'))
+          .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+        if (!visitable.length) continue;
+        const target = wantVisitId ? visitable.find((v) => v.id === wantVisitId) : undefined;
+        if (wantVisitId && !target) {
+          // 明确选中的到访没有照片：只提示，不悄悄跳到别的到访
+          say(t('这次到访还没有照片'));
+          return;
+        }
+        const chosen = target || visitable[visitable.length - 1];
+        setHandCards({ place: pd, visitId: chosen.id });
+        return;
+      }
+      say(t(placeId || detail ? '这次到访还没有照片' : '还没有带照片的到访'));
+    },
+    [detail, detailVisitId, places, t, say]
   );
 
   // ───────────── 分享选择模式（2026-11-14 D-416 / P3）─────────────
@@ -3017,6 +3076,20 @@ export default function App() {
     );
   }
 
+  /**
+   * D-590：地图浮钮在「地图可见、没开手牌 / 照片墙 / 设置 / 分享选择态」时出现。
+   * 2026-12-08 用户要求：桌面端右侧抽屉打开时也保留浮钮（抽屉不挡时间轴上方），
+   * 手机端（≤760px，面板是 62vh 底部抽屉）仍由 HandCards.css 的
+   * `.app.app-panel-open .hand-fab { display:none }` 隐藏，避免压在面板上。
+   */
+  const handFabVisible =
+    boot === 'ready' &&
+    !!tlMeta &&
+    !handCards &&
+    !photoWall &&
+    !settingsOpen &&
+    !shareMode;
+
   return (
     <I18nContext.Provider value={i18n}>
       {/* 2026-11-19 D-532：shareMode 时多一个 app-share-mode，手机端把 toast 挪到顶部，
@@ -3634,6 +3707,8 @@ export default function App() {
             setSettingsOpen(true);
           }}
           onOpenLightbox={(visitId, index) => setLightbox({ visitId, index })}
+    onOpenHandCards={(visitId) => void openHandCards(detail.id, visitId)}
+          onActiveVisitChange={setDetailVisitId}
           onTrashed={() => say(tr('已移到回收站 · 可在顶栏恢复'))}
           secretConfigured={secretStatus.configured}
           /* 2026-11-09 D-325：地点编辑里的「设为秘密基地 / 设为家」按钮背景
@@ -3956,6 +4031,26 @@ export default function App() {
           onIndex={(i) => setLightbox({ visitId: lightbox.visitId, index: i })}
           onGotoWall={(mediaId) => openPhotoWall({ mediaId, placeId: detail?.id })}
           onDelete={readOnly ? undefined : deleteLightboxMedia}
+        />
+      )}
+
+      {/* D-590：手牌展示（地图浮钮 / 地点详情里的「手牌」两个入口，共用一个展示层） */}
+      {handFabVisible && (
+        <button
+          type="button"
+          className="hand-fab"
+          onClick={() => void openHandCards()}
+          title={t('手牌看照片')}
+          aria-label={t('手牌看照片')}
+        >
+          <HandIcon />
+        </button>
+      )}
+      {handCards && (
+        <HandCards
+          place={handCards.place}
+          initialVisitId={handCards.visitId}
+          onClose={() => setHandCards(null)}
         />
       )}
 

@@ -27,6 +27,29 @@ interface Props {
 }
 
 type Phase = 'confirm' | 'starting' | 'running' | 'done' | 'error';
+type ShareMode = 'site' | 'cards' | 'static';
+type Step = 'form' | 'mode';
+
+const MODES: { id: ShareMode; label: string; desc: string; badge: string }[] = [
+  {
+    id: 'site',
+    label: '整体分享',
+    desc: '地图 · 时间轴 · My旅迹 · 照片墙，外加手牌；访客可自由浏览整站。',
+    badge: '默认',
+  },
+  {
+    id: 'cards',
+    label: '仅手牌分享',
+    desc: '像年度存档一样逐站翻阅手牌，可滑动 / 放大 / 看全部照片。',
+    badge: '可交互',
+  },
+  {
+    id: 'static',
+    label: '静态展示',
+    desc: '1 张年度存档卡 + 每站一张手牌图（PNG），只读、可保存。',
+    badge: '图片',
+  },
+];
 
 const fmtBytes = (n: number) => {
   const v = Number(n) || 0;
@@ -65,6 +88,8 @@ export default function ShareConfirmDialog({
 }: Props) {
   const t = useT();
   const [phase, setPhase] = useState<Phase>('confirm');
+  const [step, setStep] = useState<Step>('form');
+  const [mode, setMode] = useState<ShareMode>('site');
   const [includeNotes, setIncludeNotes] = useState(true);
   const [includeCompanions, setIncludeCompanions] = useState(true);
   const [expiresIn, setExpiresIn] = useState('24h');
@@ -104,6 +129,8 @@ export default function ShareConfirmDialog({
   useEffect(() => {
     if (!open) return;
     setPhase('confirm');
+    setStep('form');
+    setMode('site');
     setJobId(null);
     setStatus(null);
     setError('');
@@ -266,6 +293,7 @@ export default function ShareConfirmDialog({
         expiresIn,
         coverMediaId: coverId || undefined,
         displayName,
+        mode,
       });
       setPhase('running');
       setJobId(j.jobId);
@@ -322,7 +350,7 @@ export default function ShareConfirmDialog({
           </button>
         )}
 
-        {(phase === 'confirm' || phase === 'starting') && (
+        {(phase === 'confirm' || phase === 'starting') && step === 'form' && (
           <>
             <h2>{t('确认分享')}</h2>
             <dl className="share-confirm-stats">
@@ -455,6 +483,76 @@ export default function ShareConfirmDialog({
               <button
                 type="button"
                 className="primary"
+                onClick={() => setStep('mode')}
+                disabled={phase === 'starting'}
+              >
+                {t('确认分享')}
+              </button>
+            </div>
+          </>
+        )}
+
+        {(phase === 'confirm' || phase === 'starting') && step === 'mode' && (
+          <>
+            <h2>{t('选择展示形式')}</h2>
+            <p className="share-note">
+              {t('已选 {places} 个地点 · {visits} 次到访 · {photos} 张照片', {
+                places: counts.places,
+                visits: counts.visits,
+                photos: counts.photos,
+              })}
+            </p>
+            <div className="share-modes">
+              {MODES.map((m) => (
+                <button
+                  type="button"
+                  key={m.id}
+                  className={'share-mode' + (mode === m.id ? ' on' : '')}
+                  onClick={() => setMode(m.id)}
+                  disabled={phase === 'starting'}
+                >
+                  <span className="share-mode-ic" aria-hidden="true">
+                    {m.id === 'site' ? (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                        <path d="M4 5.5h16v13H4z" />
+                        <path d="M4 9h16M9 9v9.5" />
+                        <circle cx="15.5" cy="13.5" r="1.6" />
+                      </svg>
+                    ) : m.id === 'cards' ? (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                        <rect x="8" y="3.5" width="10" height="14" rx="1.6" />
+                        <rect x="3.5" y="6.5" width="10" height="14" rx="1.6" transform="rotate(-10 8.5 13.5)" />
+                        <path d="M12 20.5v1" />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                        <rect x="4" y="4" width="16" height="16" rx="2" />
+                        <path d="M4 15l4.5-4.5 4 4L16 11l4 4" />
+                        <circle cx="9" cy="8.5" r="1.4" />
+                      </svg>
+                    )}
+                  </span>
+                  <b>
+                    {t(m.label)}
+                    <em>{t(m.badge)}</em>
+                  </b>
+                  <span>{t(m.desc)}</span>
+                  <i className="share-mode-dot" />
+                </button>
+              ))}
+            </div>
+            <div className="share-modal-actions">
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => setStep('form')}
+                disabled={phase === 'starting'}
+              >
+                {t('上一步')}
+              </button>
+              <button
+                type="button"
+                className="primary"
                 onClick={() => void begin()}
                 disabled={phase === 'starting'}
               >
@@ -465,6 +563,9 @@ export default function ShareConfirmDialog({
                     : t('登录云端后上传')}
               </button>
             </div>
+            <p className="share-note">
+              {t('选好后生成分享链接；静态展示会在访客打开时用同一套年度存档渲染出 1 张年度卡 + 每站手牌图。')}
+            </p>
           </>
         )}
 
@@ -533,6 +634,8 @@ export default function ShareConfirmDialog({
                 className="ghost"
                 onClick={() => {
                   setPhase('confirm');
+                  setStep('form');
+                  setMode('site');
                   setStatus(null);
                 }}
               >

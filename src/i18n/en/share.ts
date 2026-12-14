@@ -120,6 +120,25 @@ const dict: Dict = {
   '有效期已更新': 'Expiry updated',
   '已过期：点这里把到期时间改到未来就能恢复':
     'Expired: set a future expiry time to restore it',
+  // 2026-12-08：分享展示形式（整体 / 仅手牌 / 静态）
+  '选择展示形式': 'Choose a display style',
+  '已选 {places} 个地点 · {visits} 次到访 · {photos} 张照片':
+    '{places} places · {visits} visits · {photos} photos selected',
+  '整体分享': 'Full share',
+  '仅手牌分享': 'Hand cards only',
+  '静态展示': 'Static gallery',
+  '默认': 'Default',
+  '可交互': 'Interactive',
+  '图片': 'Images',
+  '地图 · 时间轴 · My旅迹 · 照片墙，外加手牌；访客可自由浏览整站。':
+    'Map, timeline, My Trail and the photo wall, plus hand cards — visitors can browse the whole site.',
+  '像年度存档一样逐站翻阅手牌，可滑动 / 放大 / 看全部照片。':
+    'Flip through hand cards stop by stop — swipe, zoom in, and see every photo.',
+  '1 张年度存档卡 + 每站一张手牌图（PNG），只读、可保存。':
+    'One annual card and one hand-card image per stop (PNG) — read-only and savable.',
+  '上一步': 'Back',
+  '选好后生成分享链接；静态展示会在访客打开时用同一套年度存档渲染出 1 张年度卡 + 每站手牌图。':
+    'The link is created after you choose. Static galleries render one annual card plus one hand-card image per stop when opened.',
 };
 
 export default dict;
