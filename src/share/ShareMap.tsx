@@ -47,7 +47,7 @@ interface Props {
   onBack: () => void;
   /** 站内页右上角 ✕：收起手牌、回地图全览 */
   onCloseCards: () => void;
-  /** 最后一站的「看这一年》」：回封面（年度存档卡） */
+  /** 最后一站的「看这一年》」：回欢迎页 */
   onFinish: () => void;
 }
 
@@ -346,7 +346,7 @@ export default function ShareMap({
       {activeIndex == null && (
         <>
           <header className="cm-top">
-            <button type="button" className="cm-back" onClick={onBack} aria-label="返回封面">
+            <button type="button" className="cm-back" onClick={onBack} aria-label="返回欢迎页">
               ‹
             </button>
             <div className="cm-heading">

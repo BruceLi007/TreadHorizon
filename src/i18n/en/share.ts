@@ -36,6 +36,7 @@ const dict: Dict = {
   '这个地点还没有照片。': 'This place has no photos yet.',
   '选择这次到访的全部照片': 'Select all photos of this visit',
   '选择这张照片': 'Select this photo',
+  '取消选择这张照片': 'Deselect this photo',
   '视频暂不可分享': 'Videos can’t be shared yet',
   '确认导出会生成一个压缩包。它不会自动上传，也不会删除或修改你的任何原数据。':
     'This creates a zip file. It won’t be uploaded automatically and won’t change or delete any of your data.',

@@ -41,6 +41,16 @@ interface Props {
    * 不传 = 只读样板会话 / 不需要删除入口，此时不显示删除按钮。
    */
   onDelete?: (item: MediaItem) => Promise<void> | void;
+  /**
+   * 2026-12-14 D-595：分享选照片的大图预览里，给当前照片加一个可勾选的小方框；
+   * 勾上 / 取消直接改分享选择集，不用退出大图，可以连续翻页勾选。
+   * 不传 = 普通看照片，不显示勾选框。
+   */
+  selection?: {
+    /** 当前分享选择集（Set 的插入顺序 = 勾选顺序，用来显示 1、2、3…） */
+    selectedIds: Set<string>;
+    onToggle: (id: string) => void;
+  };
 }
 
 const MIN = 1;
@@ -48,7 +58,15 @@ const MAX = 6;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-export default function Lightbox({ items, index, onClose, onIndex, onGotoWall, onDelete }: Props) {
+export default function Lightbox({
+  items,
+  index,
+  onClose,
+  onIndex,
+  onGotoWall,
+  onDelete,
+  selection,
+}: Props) {
   const t = useT();
   const cur = items[index];
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -272,6 +290,10 @@ export default function Lightbox({ items, index, onClose, onIndex, onGotoWall, o
 
   const zoomed = view.s > 1.001;
   const hasStrip = items.length > 1;
+  const pickable = !!selection && cur.kind === 'photo';
+  const picked = pickable && selection.selectedIds.has(cur.id);
+  /** 当前照片在分享选择里的序号（1 起，和缩略图格子里的小数字一致） */
+  const pickOrder = picked ? [...selection.selectedIds].indexOf(cur.id) + 1 : 0;
 
   return (
     <div className={hasStrip ? 'lightbox has-strip' : 'lightbox'} onClick={onClose}>
@@ -367,6 +389,39 @@ export default function Lightbox({ items, index, onClose, onIndex, onGotoWall, o
       )}
 
       <div className="lb-bar" onClick={(e) => e.stopPropagation()}>
+        {pickable && (
+          <button
+            type="button"
+            className={picked ? 'lb-pick on' : 'lb-pick'}
+            aria-pressed={picked}
+            aria-label={picked ? t('取消选择这张照片') : t('选择这张照片')}
+            title={picked ? t('取消选择这张照片') : t('选择这张照片')}
+            onClick={(e) => {
+              e.stopPropagation();
+              selection.onToggle(cur.id);
+            }}
+          >
+            <span className="lb-pick-box" aria-hidden="true">
+              {picked && (
+                <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true" focusable="false">
+                  <path
+                    d="M2 6.4 4.6 9 10 3.2"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              )}
+            </span>
+            {picked && pickOrder > 0 && (
+              <span className="lb-pick-order" aria-hidden="true">
+                {pickOrder}
+              </span>
+            )}
+          </button>
+        )}
         <span>
           {index + 1} / {items.length}
         </span>

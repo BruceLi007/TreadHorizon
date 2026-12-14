@@ -249,6 +249,14 @@ body {
   font-size:var(--fs-meta);
   margin-top:2px
 }
+/* 仅手牌欢迎页的附加提示（准备中 / 无照片 / 地图加载失败） */
+.share-welcome-notice {
+  font-size:var(--fs-caption);
+  line-height:1.5;
+  color:#a3483a;
+  max-width:100%;
+  overflow-wrap:anywhere;
+}
 .share-welcome-card {
   text-align:right;
   text-align:center;
@@ -329,6 +337,9 @@ body {
     font-size: var(--fs-caption);
   }
   html[data-share] .share-welcome-key {
+    font-size: var(--fs-caption);
+  }
+  html[data-share] .share-welcome-notice {
     font-size: var(--fs-caption);
   }
 

@@ -6,18 +6,16 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import App from '../App';
-import LocalEntryPage from '../ui/LocalEntryPage';
 import LoginBackdrop from '../ui/LoginBackdrop';
 import LoginBrandRow from '../ui/LoginBrandRow';
 import { useSkyTime } from '../ui/skyTime';
 import { applyUiPrefs } from '../lib/uiPrefs';
-import { SHARE_TDT_KEY } from '../lib/site';
-import ShareKeyDialog from './ShareKeyDialog';
 import StaticShare from './StaticShare';
 import CardsShare from './CardsShare';
+import ShareWelcome from './ShareWelcome';
 import { loadShare, unlockShare, type PublicShare } from './api';
 import { buildShareSource, type ShareSource } from './shareSource';
-import { patchGuestApi, SHARE_KEY_STORAGE } from './guestApi';
+import { patchGuestApi } from './guestApi';
 import { GUEST_TIP, setGuestMode } from './guestFlag';
 import { makeShareT, type ShareLang } from './i18n';
 import './share.css';
@@ -29,17 +27,6 @@ function tokenFromPath(): string {
   const m = window.location.pathname.match(/^\/s\/([^/?#]+)/);
   return m ? decodeURIComponent(m[1]) : '';
 }
-
-const readKey = () => {
-  try {
-    return localStorage.getItem(SHARE_KEY_STORAGE) || '';
-  } catch {
-    return '';
-  }
-};
-
-/** 2026-12-01：访客自己填过 Key 用他的，否则用分享页内置的公开 Key（见 site.ts 的 SHARE_TDT_KEY） */
-const hasAnyKey = () => Boolean(readKey() || SHARE_TDT_KEY);
 
 /** 进入 App 后，把顶栏上「只读不可用」的入口置灰并挂上只读提示 */
 function lockHud(): void {
@@ -69,8 +56,6 @@ export default function ShareEntry() {
   const [pw, setPw] = useState('');
   const [pwErr, setPwErr] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
-  const [keyOpen, setKeyOpen] = useState(false);
-  const [hasKey, setHasKey] = useState(hasAnyKey());
 
   // D-426：密码门 / 状态页在 App 挂载之前就要出图，先把正式版的主题 / 字体 / 字号档写到 <html>，
   // 否则会退化成系统字体，和正式版登录页 / Key 弹窗不是一套。
@@ -126,24 +111,6 @@ export default function ShareEntry() {
       mo.disconnect();
     };
   }, [source]);
-
-  // 欢迎页：量一下「开始浏览」按钮宽度，写进 --share-btn-w，让信息卡按按钮中心对齐（字号不同宽度会变）
-  useEffect(() => {
-    if (stage !== 'welcome') return;
-    const measure = () => {
-      const btn = document.querySelector<HTMLElement>('.login-launch');
-      if (btn) {
-        document.documentElement.style.setProperty('--share-btn-w', `${btn.offsetWidth}px`);
-      }
-    };
-    measure();
-    const timer = window.setInterval(measure, 600);
-    window.addEventListener('resize', measure);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('resize', measure);
-    };
-  }, [stage]);
 
   const enter = () => setStage('app');
 
@@ -255,21 +222,8 @@ export default function ShareEntry() {
   }
 
   const rawTitle = (pub?.title || '').trim();
-  // 老分享的标题可能被导出侧回退成「起止日期」，那种就当作没标题，只在下面以「时段」展示
+  // 老分享的标题可能被导出侧回退成「起止日期」，那种就当作没标题，下面只以「时段」展示
   const shareTitle = /^\d{4}-\d{2}-\d{2}\s*~\s*\d{4}-\d{2}-\d{2}$/.test(rawTitle) ? '' : rawTitle;
-  const range = (() => {
-    const r = source.manifest.range;
-    if (r?.from && r?.to) return r;
-    const dates = source.manifest.places
-      .flatMap((p) => p.visits.map((v) => v.date))
-      .filter(Boolean)
-      .sort();
-    return dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null;
-  })();
-
-  const exp = pub?.expiresAt
-    ? new Date(pub.expiresAt).toLocaleString('zh-CN', { hour12: false })
-    : '';
 
   const mode = source.manifest.mode || 'site';
   if (mode !== 'site') {
@@ -285,49 +239,13 @@ export default function ShareEntry() {
       {/* App 一开始就挂载：地图按正式版的方式在页面加载时初始化，进入后不会因为换容器而错位 */}
       <App />
       {stage === 'welcome' && (
-        <div className="share-cover">
-          <LocalEntryPage
-            onEnter={enter}
-            sky={sky}
-            ctaLabel="开始浏览"
-            overlay={
-              <>
-                <div className="share-welcome-card">
-                  <p className="share-welcome-by">
-                    分享自 <b>{source.displayName || 'Traveler'}</b>
-                  </p>
-                  {shareTitle ? <p className="share-welcome-title">{shareTitle}</p> : null}
-                  {range ? (
-                    <p className="share-welcome-range">
-                      {range.from === range.to ? `时段 ${range.from}` : `时段 ${range.from} ~ ${range.to}`}
-                    </p>
-                  ) : null}
-                  <p className="share-welcome-meta">
-                    {`${source.manifest.counts.places} 个地点 · ${source.manifest.counts.visits} 次到访 · ${source.manifest.counts.photos} 张照片`}
-                    {exp ? ` · ${exp} 失效` : ' · 长期有效'}
-                  </p>
-                  <button
-                    type="button"
-                    className="share-welcome-key"
-                    onClick={() => setKeyOpen(true)}
-                  >
-                    {hasKey ? '更换地图 Key' : '填写地图 Key'}
-                  </button>
-                </div>
-                {keyOpen && (
-                  <ShareKeyDialog
-                    lang={SHARE_LANG}
-                    hasKey={hasKey}
-                    onClose={() => {
-                      setHasKey(hasAnyKey());
-                      setKeyOpen(false);
-                    }}
-                  />
-                )}
-              </>
-            }
-          />
-        </div>
+        <ShareWelcome
+          source={source}
+          title={shareTitle}
+          onEnter={enter}
+          ctaLabel="开始浏览"
+          sky={sky}
+        />
       )}
     </>
   );

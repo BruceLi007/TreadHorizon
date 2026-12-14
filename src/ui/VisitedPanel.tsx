@@ -202,6 +202,19 @@ export default function VisitedPanel({
     setSelected(new Set());
   }, [shareActive]);
 
+  /**
+   * 2026-12-14 D-595（用户要求）：分享选照片显示顺序号（像微信发圈 1、2、3、4）。
+   * Set 的插入顺序就是勾选先后：单张勾选追加到末尾，取消后重新勾选排到最后；
+   * 省 / 市 / 地点 / 到访整组勾选按列表里的照片顺序追加。默认封面取第 1 张（见 ShareConfirmDialog）。
+   */
+  const shareOrder = useMemo(() => {
+    if (!share) return null;
+    const map = new Map<string, number>();
+    let n = 0;
+    for (const id of share.selectedMediaIds) map.set(id, ++n);
+    return map;
+  }, [share?.selectedMediaIds]);
+
   /** 过滤时强制展开，避免用户搜了东西却看不到结果 */
   const provOpen = (name: string) => filtering || expandedProv.includes(name);
   const cityOpen = (key: string) => filtering || expandedCity.includes(key);
@@ -610,6 +623,7 @@ export default function VisitedPanel({
                   <div className="share-media-grid">
                     {photos.map((m) => {
                       const on = share.selectedMediaIds.has(m.id);
+                      const order = shareOrder?.get(m.id) || 0;
                       return (
                         <div
                           key={m.id}
@@ -627,18 +641,9 @@ export default function VisitedPanel({
                               className={on ? 'pick on share-tile-pick' : 'pick share-tile-pick'}
                               aria-hidden="true"
                             >
-                              {on && (
-                                <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
-                                  <path
-                                    d="M2 6.4 4.6 9 10 3.2"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="1.9"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  />
-                                </svg>
-                              )}
+                              {on && order > 0 ? (
+                                <span className="share-tile-order">{order}</span>
+                              ) : null}
                             </span>
                           </button>
                           {/* 2026-11-15 D-445：放大观看（不切换选中） */}
@@ -974,6 +979,11 @@ export default function VisitedPanel({
             index={sharePreview.index}
             onClose={() => setSharePreview(null)}
             onIndex={(i) => setSharePreview((cur) => (cur ? { ...cur, index: i } : cur))}
+            selection={
+              share
+                ? { selectedIds: share.selectedMediaIds, onToggle: share.onTogglePhoto }
+                : undefined
+            }
           />,
           document.body
         )}

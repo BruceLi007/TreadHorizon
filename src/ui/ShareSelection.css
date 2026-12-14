@@ -338,14 +338,18 @@
   filter: brightness(0.82);
 }
 
-.share-tile-pick {
+/* 选择器带 .share-media-tile：styles.css 的 .pick 在开发态可能后加载，同权重会盖掉
+   display / padding / border-radius（2026-12-14 实测 10 的两位角标因此被压回 18px）。 */
+.share-media-tile .share-tile-pick {
   position: absolute !important;
   left: 5px;
   top: 5px;
-  width: 18px !important;
+  width: auto !important;
   height: 18px !important;
   min-width: 18px;
-  border-radius: 50%;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 999px;
   background: rgba(11, 13, 16, 0.62) !important;
   border: 1px solid rgba(255, 255, 255, 0.55) !important;
   color: var(--accent-ink);
@@ -355,7 +359,20 @@
   pointer-events: none;
 }
 
-.share-tile-pick.on {
+/* 2026-12-14 D-595：分享选照片的顺序号（像微信发圈，1、2、3、4；两位数会自动撑宽）。
+   序号用系统数字字体：界面字体（猫啃什锦黑等）的个别数字字形在圆框里视觉偏下 / 左右不一致，
+   系统字体 + tabular-nums 让所有数字水平、垂直都居中（用户反馈「数字都要居中」）。 */
+.share-tile-order {
+  display: block;
+  font-family: var(--font-opt-system);
+  font-size: min(var(--fs-caption), 11px);
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.share-media-tile .share-tile-pick.on {
   background: var(--accent) !important;
   border-color: var(--accent) !important;
 }

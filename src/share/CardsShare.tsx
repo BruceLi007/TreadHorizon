@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { MediaItem, PlaceDetail, Visit } from '../lib/types';
 import HandCards from '../ui/HandCards';
 import ShareMap, { type MapStop } from './ShareMap';
+import ShareWelcome from './ShareWelcome';
 import {
   colorOf,
   loadAnchors,
@@ -16,9 +17,10 @@ import './CardsShare.css';
 
 /**
  * 2026-12-08 仅手牌分享（share.mode='cards'）：
- *   封面（年度存档风：年份 / 时段 / 3 个数字）→
- *   **年度存档插画地图**（城市标点；复用 annual-report 的底图 / 锚点 / 相机）→
- *   点标点弹出手牌（HandCards 的 map 变体，地图留在上面）→「上一站 / 下一站」联动飞图。
+ *   2026-12-14（用户要求）首页改成**正式欢迎页**（LocalEntryPage 的整张 Q 版 3D 中国地图 +
+ *   天光 / 省卡片 / 品牌 / 按钮；复用 ShareWelcome），点「开始翻阅」后**直接打开分享里
+ *   最早到访点的手牌**，不再先停在年度存档封面 / 地图全览。
+ *   收起手牌（✕）后仍可看年度存档插画地图（城市标点），点标点切到对应到访的手牌。
  * 手牌数据仍是这次分享里「有照片的到访」按日期升序。
  */
 
@@ -36,10 +38,12 @@ interface Props {
 }
 
 export default function CardsShare({ source, title }: Props) {
-  const [view, setView] = useState<'cover' | 'map'>('cover');
+  const [view, setView] = useState<'welcome' | 'map'>('welcome');
   const [active, setActive] = useState<number | null>(null);
   const [stops, setStops] = useState<MapStop[] | null>(null);
   const [error, setError] = useState('');
+  /** 用户在地图锚点还没加载完就点了「开始翻阅」：加载完自动进最早一站 */
+  const [enterPending, setEnterPending] = useState(false);
 
   const queue = useMemo<Stop[]>(() => {
     const list: Stop[] = [];
@@ -88,16 +92,36 @@ export default function CardsShare({ source, title }: Props) {
     };
   }, [queue]);
 
-  const counts = source.manifest.counts;
-  const range = source.manifest.range;
   const year = queue.length ? queue[queue.length - 1].visit.date.slice(0, 4) : '';
   const heading = title?.trim() || (year ? `${year} 我的旅迹` : '我的旅迹');
-  const places = [...new Set(queue.map((s) => shortCity(s.place)))];
-  const pinCount = stops ? new Set(stops.map((s) => s.city)).size : 0;
   const activeSky =
     active != null && stops && stops[active]
       ? SKIES[((stops[active].season | 0) % 4 + 4) % 4]
       : undefined;
+
+  /** 用户点了欢迎页「开始翻阅」：地图数据就绪就直接进最早到访点的手牌 */
+  const enter = () => {
+    if (error || !queue.length) return;
+    if (stops && stops.length) {
+      setActive(0);
+      setView('map');
+    } else {
+      setEnterPending(true);
+    }
+  };
+
+  useEffect(() => {
+    if (!enterPending) return;
+    if (error) {
+      setEnterPending(false);
+      return;
+    }
+    if (stops && stops.length) {
+      setEnterPending(false);
+      setActive(0);
+      setView('map');
+    }
+  }, [enterPending, error, stops]);
 
   if (view === 'map' && stops && stops.length) {
     return (
@@ -109,12 +133,12 @@ export default function CardsShare({ source, title }: Props) {
           onOpen={setActive}
           onBack={() => {
             setActive(null);
-            setView('cover');
+            setView('welcome');
           }}
           onCloseCards={() => setActive(null)}
           onFinish={() => {
             setActive(null);
-            setView('cover');
+            setView('welcome');
           }}
         />
         {active !== null && (
@@ -132,61 +156,19 @@ export default function CardsShare({ source, title }: Props) {
   }
 
   return (
-    <div className="cards-share">
-      <div className="cards-share-inner">
-        <div className="cards-share-kicker">TREAD HORIZON · 年度存档</div>
-        <h1>{heading}</h1>
-        {range ? (
-          <p className="cards-share-range">
-            {range.from === range.to ? range.from : `${range.from} — ${range.to}`}
-          </p>
-        ) : null}
-        <p className="cards-share-places">{places.slice(0, 8).join(' · ')}</p>
-        <div className="cards-share-nums">
-          <div>
-            <b>{counts.places}</b>
-            <span>地点</span>
-          </div>
-          <div>
-            <b>{queue.length}</b>
-            <span>到访</span>
-          </div>
-          <div>
-            <b>{counts.photos}</b>
-            <span>照片</span>
-          </div>
-        </div>
-        <div className="cards-share-actions">
-          {queue.length ? (
-            <button
-              type="button"
-              className="cards-share-go"
-              disabled={!stops}
-              onClick={() => setView('map')}
-            >
-              {stops ? (
-                <>
-                  开始翻阅 <span aria-hidden="true">→</span>
-                </>
-              ) : (
-                '正在准备地图…'
-              )}
-            </button>
-          ) : (
-            <p className="cards-share-empty">这次分享里没有带照片的到访。</p>
-          )}
-        </div>
-        {error ? (
-          <p className="cards-share-error">{error}</p>
-        ) : (
-          <p className="cards-share-hint">
-            {pinCount
-              ? `地图上有 ${pinCount} 个标点，点开就是一叠手牌`
-              : '正在准备年度地图…'}
-          </p>
-        )}
-        <p className="cards-share-by">由 {source.displayName || 'Traveler'} 分享</p>
-      </div>
-    </div>
+    <ShareWelcome
+      source={source}
+      title={title?.trim() || heading}
+      onEnter={enter}
+      ctaLabel={error ? '地图加载失败' : queue.length ? '开始翻阅' : '暂无可翻阅手牌'}
+      showKey={false}
+      notice={
+        error
+          ? `地图加载失败：${error}`
+          : queue.length
+            ? undefined
+            : '这次分享里没有带照片的到访。'
+      }
+    />
   );
 }
