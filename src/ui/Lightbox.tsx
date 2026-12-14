@@ -221,9 +221,15 @@ export default function Lightbox({ items, index, onClose, onIndex, onGotoWall, o
     }
 
     if (panStart.current) {
-      const dx = e.clientX - panStart.current.px;
-      const dy = e.clientY - panStart.current.py;
-      setView((v) => ({ ...v, x: panStart.current!.x + dx, y: panStart.current!.y + dy }));
+      /**
+       * 2026-12-14 修（云端访客打开分享页报错 "Cannot read properties of null (reading 'x')"）：
+       * 原来在 setView 的 updater 里读 `panStart.current!` —— updater 可能晚于 pointerup 执行，
+       * 那时 endPointer 已把 panStart.current 置 null，运行时报错。这里先把起点存成局部变量。
+       */
+      const start = panStart.current;
+      const dx = e.clientX - start.px;
+      const dy = e.clientY - start.py;
+      setView((v) => ({ ...v, x: start.x + dx, y: start.y + dy }));
     }
   };
 
