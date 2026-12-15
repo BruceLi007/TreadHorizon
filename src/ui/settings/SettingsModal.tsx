@@ -18,9 +18,10 @@ import AccountSettings from './AccountSettings';
 import UserManagementSettings from './UserManagementSettings';
 import TasksSettings from './TasksSettings';
 import SharesSettings from './SharesSettings';
+import LocalSharesSettings from './LocalSharesSettings';
 import AboutSettings from './AboutSettings';
 import CloudAccountSection from './CloudAccountSection';
-import type { CloudStatus } from '../../lib/api';
+import type { CloudShareEdit, CloudStatus } from '../../lib/api';
 import './SettingsModal.css';
 
 export type { AppFont, Theme, ThemeLevel } from './types';
@@ -122,6 +123,8 @@ interface Props {
   onCloudChanged?: () => void;
   /** 2026-11-19 D-537：同步开始 → 把 jobId 交给 App（关设置也照常提示成功 / 失败） */
   onCloudSyncStarted?: (jobId: string) => void;
+  /** 2026-12-15 D-598：本地版「我的分享 → 继续编辑」把映射好的旧分享勾选交给 App */
+  onContinueShare?: (info: CloudShareEdit) => void;
 }
 
 export type TabId =
@@ -180,11 +183,18 @@ const TRASH_TAB: { id: TabId; label: string; desc: string } = {
   desc: '',
 };
 
-/** 我的分享：2026-11-15 D-424（用户要求）——单独一栏，放在「素材库」下面；只在云端（multi）且非只读时出现 */
+/** 我的分享：2026-11-15 D-424（用户要求）——单独一栏，放在「素材库」下面；云端（multi）版管理分享 */
 const MYSHARES_TAB: { id: TabId; label: string; desc: string } = {
   id: 'myshares',
   label: '我的分享',
   desc: '已上传的分享链接、访问统计与撤销',
+};
+
+/** 2026-12-15 D-598：本地版也加「我的分享」（云端历史分享 + 在本地继续编辑）；不再只云端有 */
+const MYSHARES_TAB_LOCAL: { id: TabId; label: string; desc: string } = {
+  id: 'myshares',
+  label: '我的分享',
+  desc: '云端历史分享；可在本地继续编辑',
 };
 
 /** 云端账号（2026-11-18 D-523）：只在**本地版**出现；登录云端 + 同步主页快照 */
@@ -382,6 +392,7 @@ export default function SettingsModal({
   cloudStatus = null,
   onCloudChanged,
   onCloudSyncStarted,
+  onContinueShare,
 }: Props) {
   const t = useT();
   const [tab, setTab] = useState<TabId>(initialTab ?? 'general');
@@ -416,11 +427,12 @@ export default function SettingsModal({
           ABOUT_TAB,
         ]
       : [...mainTabs, CLOUD_TAB, TRASH_TAB, ABOUT_TAB];
-  // 2026-11-15 D-424：云端多用户多一栏「我的分享」，紧跟「素材库」后面
-  const tabs =
-    multi && !readOnly
-      ? baseTabs.flatMap((item) => (item.id === 'library' ? [item, MYSHARES_TAB] : [item]))
-      : baseTabs;
+  // 2026-11-15 D-424：云端多用户多一栏「我的分享」，紧跟「素材库」后面；
+  // 2026-12-15 D-598：本地版也加同样位置的一栏（内容 = 云端历史分享 + 继续编辑）。
+  const mysharesTab = multi ? MYSHARES_TAB : MYSHARES_TAB_LOCAL;
+  const tabs = !readOnly
+    ? baseTabs.flatMap((item) => (item.id === 'library' ? [item, mysharesTab] : [item]))
+    : baseTabs;
   // 2026-11-11 D-370（用户要求）：云端（multi）素材库只读——不显示服务器路径、不能切换路径，
   // 分类说明统一改成「我的素材使用量」；本地模式说明不变。
   const tabsShown = multi
@@ -609,7 +621,16 @@ export default function SettingsModal({
             {activeTab === 'library' && (
               <LibrarySettings onChanged={onChanged} multi={multi} isAdmin={isAdmin} />
             )}
-            {activeTab === 'myshares' && <SharesSettings />}
+            {activeTab === 'myshares' &&
+              (multi ? (
+                <SharesSettings />
+              ) : (
+                <LocalSharesSettings
+                  cloudStatus={cloudStatus}
+                  onGoCloud={() => setTab('cloud')}
+                  onContinueShare={onContinueShare}
+                />
+              ))}
             {/* 2026-11-15 D-431（用户要求）：后台任务统一一栏 —— 上传 / 备份 / 分享 / 回收站 分类汇总 */}
             {activeTab === 'tasks' && (
               <TasksSettings

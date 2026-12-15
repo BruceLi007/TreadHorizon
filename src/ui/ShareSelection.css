@@ -970,6 +970,24 @@
   color: var(--text-1);
 }
 
+/* 2026-12-15 D-598：本地版「我的分享 → 继续编辑」是主操作，用强调色小胶囊和旁边的复制 / 预览区分 */
+.myshare-actions .ghost.myshare-edit-btn {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.myshare-actions .ghost.myshare-edit-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.myshare-actions .ghost.myshare-edit-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .myshare-actions .danger {
   border: 1px solid rgba(224, 108, 117, 0.45);
   background: rgba(224, 108, 117, 0.12);

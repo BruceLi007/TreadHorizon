@@ -377,6 +377,200 @@ export async function cloudStatus() {
   return out;
 }
 
+/* ───────────── 云端历史分享（2026-12-15 D-598）───────────── */
+
+const chunkList = (arr, size) => {
+  const out = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+};
+
+/**
+ * 把云端旧分享 manifest 里的原始 id 映射回本地库（「我的分享 → 继续编辑」）。
+ * - mediaIds：本地仍存在、未删除、非秘密基地的照片（按 manifest 顺序）；
+ * - placeIds：当前含有这些照片的本地地点 + manifest 里「本地没有可分享照片」的已选地点（如家）；
+ * - missingPhotos / missingPlaces：旧分享里本地已经找不到的数量，供提示。
+ * 只读查询；不修改任何数据。
+ */
+export function resolveLocalShareSelection(manifest) {
+  const mediaRaw = Array.isArray(manifest?.media) ? manifest.media : [];
+  const placeRaw = Array.isArray(manifest?.places) ? manifest.places : [];
+
+  const manifestMediaIds = [];
+  const seenMedia = new Set();
+  for (const m of mediaRaw) {
+    const id = typeof m?.id === 'string' ? m.id : '';
+    if (!id || seenMedia.has(id)) continue;
+    seenMedia.add(id);
+    manifestMediaIds.push(id);
+  }
+  const manifestPlaceIds = [];
+  const homePlaceIds = new Set();
+  const seenPlace = new Set();
+  for (const p of placeRaw) {
+    const id = typeof p?.id === 'string' ? p.id : '';
+    if (!id || seenPlace.has(id)) continue;
+    seenPlace.add(id);
+    manifestPlaceIds.push(id);
+    if (p?.home === true) homePlaceIds.add(id);
+  }
+
+  /** 本地仍有效的照片 id → 当前所属地点 id */
+  const localMedia = new Map();
+  for (const chunk of chunkList(manifestMediaIds, 300)) {
+    const ph = chunk.map(() => '?').join(',');
+    const rows = db
+      .prepare(
+        `SELECT m.id AS id, v.place_id AS place_id
+           FROM media m
+           JOIN visit v ON v.id = m.visit_id
+           JOIN place p ON p.id = v.place_id
+          WHERE m.id IN (${ph}) AND m.kind = 'photo'
+            AND m.deleted_at IS NULL AND v.deleted_at IS NULL AND p.deleted_at IS NULL
+            AND p.secret = 0 AND m.user_id IS NULL AND v.user_id IS NULL AND p.user_id IS NULL`
+      )
+      .all(...chunk);
+    for (const r of rows) {
+      if (r?.id) localMedia.set(String(r.id), String(r.place_id || ''));
+    }
+  }
+  const mediaIds = manifestMediaIds.filter((id) => localMedia.has(id));
+
+  /** manifest 里的地点在本地是否还存在 + 本地可分享照片数 */
+  const localPlaces = new Map();
+  for (const chunk of chunkList(manifestPlaceIds, 300)) {
+    const ph = chunk.map(() => '?').join(',');
+    const rows = db
+      .prepare(
+        `SELECT p.id AS id,
+                (SELECT COUNT(*) FROM media m
+                   JOIN visit v ON v.id = m.visit_id
+                  WHERE v.place_id = p.id AND v.deleted_at IS NULL AND m.deleted_at IS NULL
+                    AND m.kind = 'photo' AND m.user_id IS NULL AND v.user_id IS NULL) AS photos
+           FROM place p
+          WHERE p.id IN (${ph}) AND p.deleted_at IS NULL AND p.secret = 0 AND p.user_id IS NULL`
+      )
+      .all(...chunk);
+    for (const r of rows) {
+      if (r?.id) localPlaces.set(String(r.id), Number(r.photos) || 0);
+    }
+  }
+
+  const selectedFromMedia = new Set(mediaIds.map((id) => localMedia.get(id)).filter(Boolean));
+  const placeIds = [];
+  const seen = new Set();
+  const addPlace = (id) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    placeIds.push(id);
+  };
+  for (const id of manifestPlaceIds) {
+    if (!localPlaces.has(id)) continue;
+    // 有选中的照片就带出；家（manifest.home）可只有地点级勾选、没有照片，也带出；
+    // 其余正常地点如果本地照片全被删了，不再勾（避免已选列表里多出无照片地点）。
+    if (selectedFromMedia.has(id) || homePlaceIds.has(id)) addPlace(id);
+  }
+  // 照片在分享之后被移到别的地点 / 到访：按当前位置补上地点，保持「已选」状态一致
+  for (const id of selectedFromMedia) addPlace(id);
+
+  return {
+    placeIds,
+    mediaIds,
+    missingPhotos: manifestMediaIds.length - mediaIds.length,
+    missingPlaces: manifestPlaceIds.filter((id) => !localPlaces.has(id)).length,
+  };
+}
+
+/** 读取云端「我的分享」列表（本地版设置 → 我的分享）。校验登录态与 cloudStatus 同一口径。 */
+export async function listCloudShares() {
+  if (CONFIG.authMode !== 'local') throw new CloudError('云端版本没有云端账号功能', 400);
+  const cred = requireCredential();
+  const [meRes, listRes] = await Promise.all([
+    cloudFetch(cred, '/api/auth/me', { timeoutMs: 8000 }),
+    cloudFetch(cred, '/api/shares', { timeoutMs: 12000 }),
+  ]);
+  const me = meRes.status === 401 ? null : await readJson(meRes);
+  if (meRes.status === 401 || !me?.user || listRes.status === 401) {
+    clearCredential();
+    clearAvatarCache();
+    throw new CloudError('云端登录已过期，请重新登录', 401, 'relogin');
+  }
+  if (!listRes.ok) {
+    const data = await readJson(listRes);
+    throw new CloudError(data?.error || `读取分享列表失败（HTTP ${listRes.status}）`, listRes.status);
+  }
+  const data = await readJson(listRes);
+  return { items: Array.isArray(data?.items) ? data.items : [] };
+}
+
+/**
+ * 取云端某份分享的 manifest，并映射成本地可用的勾选（本地版「继续编辑」）。
+ * 用账号登录态 + 云端新增的 GET /api/shares/:id/manifest；旧版云端会 404，提示更明确。
+ */
+export async function cloudShareEdit(shareId) {
+  if (CONFIG.authMode !== 'local') throw new CloudError('云端版本没有云端账号功能', 400);
+  const cred = requireCredential();
+  const id = String(shareId || '');
+  if (!id) throw new CloudError('分享 id 不正确', 400);
+  const res = await cloudFetch(cred, `/api/shares/${encodeURIComponent(id)}/manifest`, {
+    timeoutMs: 20000,
+  });
+  if (res.status === 401) {
+    clearCredential();
+    clearAvatarCache();
+    throw new CloudError('云端登录已过期，请重新登录', 401, 'relogin');
+  }
+  if (!res.ok) {
+    const data = await readJson(res);
+    if (res.status === 404) {
+      throw new CloudError('分享内容不存在，或云端版本过旧（需要云端同步升级）', 404, 'notfound');
+    }
+    throw new CloudError(data?.error || `读取分享内容失败（HTTP ${res.status}）`, res.status);
+  }
+  const data = await readJson(res);
+  const manifest = data?.manifest;
+  if (!manifest || !Array.isArray(manifest.places) || !Array.isArray(manifest.media)) {
+    throw new CloudError('云端返回的分享内容不完整', 502);
+  }
+  const resolved = resolveLocalShareSelection(manifest);
+  const mode = ['site', 'cards', 'static'].includes(data?.mode)
+    ? data.mode
+    : ['site', 'cards', 'static'].includes(manifest.mode)
+      ? manifest.mode
+      : 'site';
+  return {
+    id: String(data?.id || id),
+    title: String(data?.title ?? manifest.title ?? '').trim(),
+    mode,
+    status: String(data?.status || 'ok'),
+    coverId:
+      typeof manifest.coverId === 'string' && resolved.mediaIds.includes(manifest.coverId)
+        ? manifest.coverId
+        : null,
+    ...resolved,
+  };
+}
+
+/** 代理云端某份分享的封面（本地列表显示用；需要账号登录态）。没有封面返回 null。 */
+export async function cloudShareCover(shareId) {
+  if (CONFIG.authMode !== 'local') throw new CloudError('云端版本没有云端账号功能', 400);
+  const cred = requireCredential();
+  const id = String(shareId || '');
+  if (!id) throw new CloudError('分享 id 不正确', 400);
+  const res = await cloudFetch(cred, `/api/shares/${encodeURIComponent(id)}/cover`, {
+    timeoutMs: 10000,
+  });
+  if (res.status === 401) {
+    clearCredential();
+    clearAvatarCache();
+    throw new CloudError('云端登录已过期，请重新登录', 401, 'relogin');
+  }
+  if (!res.ok) return null;
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (!buf.length) return null;
+  return { buf, type: res.headers.get('content-type') || 'image/webp' };
+}
+
 /* ───────────── 上传 ───────────── */
 
 /**
@@ -1206,6 +1400,38 @@ export async function registerCloudRoutes(app) {
       return getCloudSyncStatus(req.params.jobId);
     } catch (e) {
       return reply.code(e.status || 404).send({ error: e.message });
+    }
+  });
+
+  /** 2026-12-15 D-598：本地版「设置 → 我的分享」历史分享列表 / 继续编辑 / 封面代理 */
+  app.get('/api/cloud/shares', async (req, reply) => {
+    if (!guard(reply)) return;
+    try {
+      return await listCloudShares();
+    } catch (e) {
+      return reply.code(e.status || 400).send({ error: e.message, code: e.code || '' });
+    }
+  });
+
+  app.get('/api/cloud/shares/:id/edit', async (req, reply) => {
+    if (!guard(reply)) return;
+    try {
+      return await cloudShareEdit(req.params.id);
+    } catch (e) {
+      return reply.code(e.status || 400).send({ error: e.message, code: e.code || '' });
+    }
+  });
+
+  app.get('/api/cloud/shares/:id/cover', async (req, reply) => {
+    if (!guard(reply)) return;
+    try {
+      const cover = await cloudShareCover(req.params.id);
+      if (!cover) return reply.code(404).send({ error: '没有封面' });
+      reply.header('content-type', cover.type);
+      reply.header('cache-control', 'private, max-age=3600');
+      return reply.send(cover.buf);
+    } catch (e) {
+      return reply.code(e.status || 400).send({ error: e.message, code: e.code || '' });
     }
   });
 

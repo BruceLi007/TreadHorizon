@@ -4,12 +4,26 @@ import { useT } from '../i18n';
 import CloseIcon from './CloseIcon';
 import './ShareSelection.css';
 
+/**
+ * 2026-12-15 D-598：从本地「我的分享 → 继续编辑」打开的旧分享预设。
+ * 只带出标题 / 展示形式 / 封面（密码取不回；有效期按新分享默认）。
+ */
+export interface SharePreset {
+  title?: string;
+  mode?: ShareMode;
+  coverId?: string | null;
+  /** 旧分享标题（提示「原分享保持不变」用；空串 = 未命名） */
+  fromTitle?: string;
+}
+
 interface Props {
   open: boolean;
   placeIds: string[];
   mediaIds: string[];
   /** 2026-12-02：上传封面照片要落到的到访（第一张已选照片所在到访；没有照片时取第一个到访） */
   coverVisitId?: string;
+  /** 2026-12-15 D-598：历史分享继续编辑时的预设（打开弹窗时读一次） */
+  preset?: SharePreset | null;
   counts: { places: number; visits: number; photos: number };
   range: { from: string; to: string } | null;
   displayName?: string;
@@ -27,7 +41,7 @@ interface Props {
 }
 
 type Phase = 'confirm' | 'starting' | 'running' | 'done' | 'error';
-type ShareMode = 'site' | 'cards' | 'static';
+export type ShareMode = 'site' | 'cards' | 'static';
 type Step = 'form' | 'mode';
 
 const MODES: { id: ShareMode; label: string; desc: string; badge: string }[] = [
@@ -76,6 +90,7 @@ export default function ShareConfirmDialog({
   placeIds,
   mediaIds,
   coverVisitId,
+  preset,
   counts,
   range,
   displayName,
@@ -117,6 +132,9 @@ export default function ShareConfirmDialog({
    */
   const mediaIdsRef = useRef(mediaIds);
   mediaIdsRef.current = mediaIds;
+  /** 2026-12-15 D-598：预设只在打开那一刻读一次；之后 App 重渲染不影响已填内容 */
+  const presetRef = useRef(preset ?? null);
+  presetRef.current = preset ?? null;
 
   const estimate = useMemo(() => mediaIds.length * 99 * 1024, [mediaIds.length]);
 
@@ -128,17 +146,22 @@ export default function ShareConfirmDialog({
 
   useEffect(() => {
     if (!open) return;
+    const p = presetRef.current;
     setPhase('confirm');
     setStep('form');
-    setMode('site');
+    setMode(p?.mode || 'site');
     setJobId(null);
     setStatus(null);
     setError('');
-    setTitle('');
+    setTitle(p?.title || '');
     setExpiresIn('24h');
     setIncludeNotes(true);
     setIncludeCompanions(true);
-    setCoverId(mediaIdsRef.current[0] || null);
+    setCoverId(
+      p?.coverId && mediaIdsRef.current.includes(p.coverId)
+        ? p.coverId
+        : mediaIdsRef.current[0] || null
+    );
     setExtraCoverIds([]);
     setCoverBusy(false);
     setCoverErr('');
@@ -390,6 +413,13 @@ export default function ShareConfirmDialog({
                 {t('本次约 {size}，超过账号剩余空间 {free}；可以减少照片，或先在云端扩容。', {
                   size: fmtBytes(estimate),
                   free: fmtBytes(remaining),
+                })}
+              </p>
+            )}
+            {preset && (
+              <p className="share-note">
+                {t('已从历史分享「{title}」带出勾选和设置；上传会生成新链接，原分享保持不变。', {
+                  title: preset.fromTitle || t('未命名分享'),
                 })}
               </p>
             )}

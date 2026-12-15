@@ -45,11 +45,11 @@ import KeySetupPage from './ui/KeySetupPage';
 import LocalEntryPage from './ui/LocalEntryPage';
 import { readSkyPref, SKY_PREF_KEY, type SkyMode } from './ui/skyTime';
 import SecretPrompt from './ui/SecretPrompt';
-import ShareConfirmDialog from './ui/ShareConfirmDialog';
+import ShareConfirmDialog, { type SharePreset } from './ui/ShareConfirmDialog';
 import ShareUploadDialog from './ui/ShareUploadDialog';
 import HandCards from './ui/HandCards';
 import HandIcon from './ui/HandIcon';
-import { api, type CloudStatus } from './lib/api';
+import { api, type CloudShareEdit, type CloudStatus } from './lib/api';
 import { isGuestMode } from './share/guestFlag';
 import {
   loadUploadQueue,
@@ -361,6 +361,10 @@ export default function App() {
   const [shareSelectedPlaces, setShareSelectedPlaces] = useState<Set<string>>(new Set());
   const [shareMedia, setShareMedia] = useState<Set<string>>(new Set());
   const [shareConfirmOpen, setShareConfirmOpen] = useState(false);
+  /** 2026-12-15 D-598：从本地「我的分享 → 继续编辑」带出的旧分享设置（标题 / 展示形式 / 封面） */
+  const [sharePreset, setSharePreset] = useState<SharePreset | null>(null);
+  /** D-598：分享详情载入中的 Promise；确认分享弹窗等它完成再开（计数 / 时段才准） */
+  const shareReadyRef = useRef<Promise<void> | null>(null);
   /** 云端「我的分享」上传对话框（P5） */
   const [shareUploadOpen, setShareUploadOpen] = useState(false);
   /**
@@ -1309,6 +1313,7 @@ export default function App() {
   const clearShareSelection = useCallback(() => {
     setShareSelectedPlaces(new Set());
     setShareMedia(new Set());
+    setSharePreset(null);
     try {
       sessionStorage.removeItem(shareStorageKey);
     } catch {
@@ -1331,67 +1336,124 @@ export default function App() {
     [shareDetails]
   );
 
+  /**
+   * 2026-12-15 D-598：进入分享选择态（普通进入从 sessionStorage 恢复；历史分享「继续编辑」传 init）。
+   * Promise 在所有地点详情载入完后 resolve —— 确认分享弹窗等它，避免打开时计数 / 时段还没齐。
+   */
+  const beginShareMode = useCallback(
+    async (init: { placeIds: string[]; mediaIds: string[] } | null) => {
+      setShareMode(true);
+      setShareConfirmOpen(false);
+      setShareDetails(new Map());
+      setMyTrailTab('visited');
+      setMyTrailOpen(true);
+      setMyTrailParked(false);
+      setDetail(null);
+      setSelectedId(null);
+      setStatsOpen(false);
+      setPhotoWall(null);
+      setTopAction(null);
+      let restored = 0;
+      if (init) {
+        setShareSelectedPlaces(new Set(init.placeIds));
+        setShareMedia(new Set(init.mediaIds));
+      } else {
+        try {
+          const raw = sessionStorage.getItem(shareStorageKey);
+          if (raw) {
+            const v = JSON.parse(raw);
+            const placeIds: string[] = Array.isArray(v?.placeIds) ? v.placeIds.filter((x: unknown) => typeof x === 'string') : [];
+            const mediaIds: string[] = Array.isArray(v?.mediaIds) ? v.mediaIds.filter((x: unknown) => typeof x === 'string') : [];
+            setShareSelectedPlaces(new Set(placeIds));
+            setShareMedia(new Set(mediaIds));
+            restored = mediaIds.length;
+          } else {
+            setShareSelectedPlaces(new Set());
+            setShareMedia(new Set());
+          }
+        } catch {
+          setShareSelectedPlaces(new Set());
+          setShareMedia(new Set());
+        }
+      }
+      const pending = (async () => {
+        try {
+          const all = await api.places();
+          setSharePlaces(all);
+          // D-422：进分享态时把去过地点的详情一起拉回来，列表勾选框的三态（全选 / 部分）才准
+          await Promise.all(
+            all
+              .filter((p) => p.kind !== 'wishlist')
+              .map(async (p) => {
+                try {
+                  const d = await api.place(p.id);
+                  setShareDetails((prev) => new Map(prev).set(d.id, d));
+                } catch {
+                  /* 单个地点失败不影响列表 */
+                }
+              })
+          );
+        } catch {
+          setSharePlaces([]);
+        }
+      })();
+      shareReadyRef.current = pending;
+      await pending;
+      if (shareReadyRef.current === pending) shareReadyRef.current = null;
+      if (restored > 0) say(tr('已恢复上次选择（{n} 张照片）', { n: restored }));
+    },
+    [shareStorageKey, say]
+  );
+
   const enterShareMode = useCallback(async () => {
     if (readOnly) return;
     if (authMe?.mode === 'multi') {
       setShareUploadOpen(true);
       return;
     }
-    setShareMode(true);
-    setShareConfirmOpen(false);
-    setShareDetails(new Map());
-    setMyTrailTab('visited');
-    setMyTrailOpen(true);
-    setMyTrailParked(false);
-    setDetail(null);
-    setSelectedId(null);
-    setStatsOpen(false);
-    setPhotoWall(null);
-    setTopAction(null);
-    let restored = 0;
-    try {
-      const raw = sessionStorage.getItem(shareStorageKey);
-      if (raw) {
-        const v = JSON.parse(raw);
-        const placeIds: string[] = Array.isArray(v?.placeIds) ? v.placeIds.filter((x: unknown) => typeof x === 'string') : [];
-        const mediaIds: string[] = Array.isArray(v?.mediaIds) ? v.mediaIds.filter((x: unknown) => typeof x === 'string') : [];
-        setShareSelectedPlaces(new Set(placeIds));
-        setShareMedia(new Set(mediaIds));
-        restored = mediaIds.length;
-      } else {
-        setShareSelectedPlaces(new Set());
-        setShareMedia(new Set());
-      }
-    } catch {
-      setShareSelectedPlaces(new Set());
-      setShareMedia(new Set());
-    }
-    try {
-      const all = await api.places();
-      setSharePlaces(all);
-      // D-422：进分享态时把去过地点的详情一起拉回来，列表勾选框的三态（全选 / 部分）才准
-      void Promise.all(
-        all
-          .filter((p) => p.kind !== 'wishlist')
-          .map(async (p) => {
-            try {
-              const d = await api.place(p.id);
-              setShareDetails((prev) => new Map(prev).set(d.id, d));
-            } catch {
-              /* 单个地点失败不影响列表 */
-            }
+    setSharePreset(null);
+    await beginShareMode(null);
+  }, [readOnly, authMe?.mode, beginShareMode]);
+
+  /**
+   * 2026-12-15 D-598：本地版「设置 → 我的分享 → 继续编辑」。
+   * 带出旧分享的勾选 / 标题 / 展示形式 / 封面；**重新分享一律生成新链接，旧分享保持不动**。
+   */
+  const continueShareFromHistory = useCallback(
+    (info: CloudShareEdit) => {
+      if (readOnly) return;
+      setSettingsOpen(false);
+      setSettingsInitialTab(undefined);
+      setSharePreset({
+        title: info.title || '',
+        mode: info.mode,
+        coverId: info.coverId,
+        fromTitle: info.title || '',
+      });
+      void beginShareMode({ placeIds: info.placeIds, mediaIds: info.mediaIds });
+      if (info.missingPhotos > 0) {
+        say(
+          tr('已带出历史分享的 {n} 张照片（{m} 张本地已不存在，已跳过）；补充后确认分享会生成新链接', {
+            n: info.mediaIds.length,
+            m: info.missingPhotos,
           })
-      );
-    } catch {
-      setSharePlaces([]);
-    }
-    if (restored > 0) say(tr('已恢复上次选择（{n} 张照片）', { n: restored }));
-  }, [readOnly, authMe?.mode, shareStorageKey, say]);
+        );
+      } else {
+        say(
+          tr('已带出历史分享的 {n} 张照片；补充后确认分享会生成新链接', {
+            n: info.mediaIds.length,
+          })
+        );
+      }
+    },
+    [readOnly, beginShareMode, say]
+  );
 
   const exitShareMode = useCallback(() => {
     setShareMode(false);
     setShareConfirmOpen(false);
     setMyTrailParked(false);
+    setSharePreset(null);
   }, []);
   const patchShareUpload = useCallback((id: string, patch: Partial<ShareUploadTask>) => {
     setShareUploads((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)));
@@ -1536,6 +1598,34 @@ export default function App() {
     [shareMedia, shareDetails]
   );
 
+  /** 2026-12-15 D-599：分享选照片时按住鼠标拖动框选一批（选中 / 取消选中），地点三态同步 */
+  const setSharePhotos = useCallback(
+    (ids: string[], select: boolean) => {
+      if (!ids.length) return;
+      const idSet = new Set(ids);
+      const next = new Set(shareMedia);
+      for (const id of ids) {
+        if (select) next.add(id);
+        else next.delete(id);
+      }
+      setShareMedia(next);
+      setShareSelectedPlaces((prev) => {
+        const nextPlaces = new Set(prev);
+        for (const [pid, d] of shareDetails.entries()) {
+          const own = d.visits
+            .flatMap((v) => v.media)
+            .filter((m) => m.kind === 'photo')
+            .map((m) => m.id);
+          if (!own.some((x) => idSet.has(x))) continue;
+          if (own.some((x) => next.has(x))) nextPlaces.add(pid);
+          else nextPlaces.delete(pid);
+        }
+        return nextPlaces;
+      });
+    },
+    [shareMedia, shareDetails]
+  );
+
   /** 一次到访的全选 / 清空 */
   const toggleShareVisit = useCallback(
     (ids: string[]) => {
@@ -1659,8 +1749,14 @@ export default function App() {
     return '';
   }, [shareDetails, shareMedia]);
 
-  /** 确认分享：D-427 起秘密基地不再参与分享，直接开弹窗（没有解锁那一步了） */
+  /** 确认分享：D-427 起秘密基地不再参与分享，直接开弹窗（没有解锁那一步了）。
+   *  2026-12-15 D-598：详情还在载入时（如历史分享刚带出大量勾选）先等它完成，避免弹窗里计数 / 时段不全。 */
   const requestShareConfirm = useCallback(() => {
+    const pending = shareReadyRef.current;
+    if (pending) {
+      void pending.then(() => setShareConfirmOpen(true));
+      return;
+    }
     setShareConfirmOpen(true);
   }, []);
 
@@ -3793,6 +3889,7 @@ export default function App() {
           onShareSelectPlaces={(ps, select) => void selectSharePlaces(ps, select)}
           onShareToggleVisit={(ids) => toggleShareVisit(ids)}
           onShareTogglePhoto={toggleShareMedia}
+          onShareSetPhotos={setSharePhotos}
           onShareClear={clearShareSelection}
           onShareConfirm={requestShareConfirm}
           onShareExit={exitShareMode}
@@ -3834,6 +3931,7 @@ export default function App() {
           placeIds={[...shareSelectedPlaces]}
           mediaIds={[...shareMedia]}
           coverVisitId={shareCoverVisitId}
+          preset={sharePreset}
           counts={shareCounts}
           range={shareCounts.range}
           displayName={topbarUser?.displayName || topbarUser?.username || ''}
@@ -3873,6 +3971,7 @@ export default function App() {
           cloudStatus={cloudStatus}
           onCloudChanged={() => void refreshCloudStatus()}
           onCloudSyncStarted={setSyncJobId}
+          onContinueShare={continueShareFromHistory}
           onClose={() => {
             setSettingsOpen(false);
             setSettingsInitialTab(undefined);
@@ -4002,6 +4101,7 @@ export default function App() {
         <PhotoWall
           onClose={() => setPhotoWall(null)}
           readOnly={readOnly}
+          hideTypeFilter={guest}
           onPick={(placeId) => {
             setPhotoWall(null);
             void openPlaceById(placeId, { fly: true });

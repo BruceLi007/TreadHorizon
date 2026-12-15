@@ -575,6 +575,31 @@ const dict: Dict = {
   '已同步到云端：{p} 地点 · {v} 到访 · {m} 张照片':
     'Synced to the cloud: {p} places · {v} visits · {m} photos',
   '同步失败：{msg}': 'Sync failed: {msg}',
+
+  // ── 2026-12-15 D-598：本地版「我的分享」（云端历史分享 + 继续编辑）──
+  '云端历史分享；可在本地继续编辑': 'Cloud share history — continue editing locally',
+  '这里列出云端账号里的历史分享；点「继续编辑」会把当时选的照片带进本地选择，补充后再分享。重新分享会生成新链接，原分享保持不变。':
+    'These are the shares in your cloud account. “Continue editing” brings the photos selected back into a local share selection so you can add more and share again. Re-sharing creates a new link; the original share stays unchanged.',
+  '登录云端账号后，可以在这里查看云端的历史分享，并在本地继续编辑。':
+    'Sign in to your cloud account to view your cloud share history and continue editing it locally.',
+  '去登录云端账号': 'Sign in to cloud account',
+  '正在读取云端分享…': 'Loading cloud shares…',
+  '读取云端分享失败：{error}': 'Failed to load cloud shares: {error}',
+  '云端还没有分享。': 'No cloud shares yet.',
+  '继续编辑': 'Continue editing',
+  '本地分享入口未接入，请刷新页面后重试':
+    'The local share entry is not connected — refresh the page and try again.',
+  '已带出历史分享的 {n} 张照片；补充后确认分享会生成新链接':
+    'Loaded {n} photos from the share; add more if you like — confirming will create a new link',
+  '已带出历史分享的 {n} 张照片（{m} 张本地已不存在，已跳过）；补充后确认分享会生成新链接':
+    'Loaded {n} photos from the share ({m} no longer exist locally and were skipped); add more if you like — confirming will create a new link',
+  '已从历史分享「{title}」带出勾选和设置；上传会生成新链接，原分享保持不变。':
+    'Loaded the selection and settings from the share “{title}”; uploading creates a new link and leaves the original share unchanged.',
+  '重新分享会生成新链接，原分享保持不变；设密码、改有效期、撤销或删除请到云端版「我的分享」操作。':
+    'Re-sharing creates a new link; the original share stays unchanged. Set passwords, change expiry, revoke or delete shares in “My shares” on the cloud.',
+
+  // ── 2026-12-15 D-599：照片多选按住鼠标拖动框选 ──
+  '按住鼠标拖动可框选': 'Drag with the mouse to box-select',
 };
 
 export default dict;

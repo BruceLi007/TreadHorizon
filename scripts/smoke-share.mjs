@@ -830,6 +830,28 @@ try {
   // 回收站里的分享不能改
   eq('删除 X 进回收站 → 200', (await del('/api/shares/' + impX.body.id, { jar: u1 })).status, 200);
   eq('回收站里的分享改有效期 → 400', (await postJson(expUrl, { expiresIn: '7d' }, { jar: u1 })).status, 400);
+
+  section('16) 账号读取自己分享的 manifest（D-598 本地「继续编辑」用）');
+  const manifestY = await req('/api/shares/' + impY.body.id + '/manifest', { jar: u1 });
+  eq('本人读取 manifest → 200', manifestY.status, 200);
+  check(
+    'manifest 带原始地点 / 照片 id + 标题 / 模式 / 状态',
+    manifestY.body?.manifest?.places?.[0]?.id === 'pY' &&
+      manifestY.body?.manifest?.media?.[0]?.id === 'mY' &&
+      manifestY.body?.mode === 'site' &&
+      manifestY.body?.status === 'ok' &&
+      typeof manifestY.body?.title === 'string'
+  );
+  const viewYBefore = (await req('/api/shares', { jar: u1 })).body.items.find((x) => x.id === impY.body.id)?.viewCount;
+  await req('/api/shares/' + impY.body.id + '/manifest', { jar: u1 });
+  const viewYAfter = (await req('/api/shares', { jar: u1 })).body.items.find((x) => x.id === impY.body.id)?.viewCount;
+  eq('读取 manifest 不增加打开次数', viewYAfter, viewYBefore);
+  eq('其他账号读取 manifest → 404', (await req('/api/shares/' + impY.body.id + '/manifest', { jar: u3 })).status, 404);
+  eq('未登录读取 manifest → 401', (await req('/api/shares/' + impY.body.id + '/manifest')).status, 401);
+  eq('撤销 Z → 200', (await postJson('/api/shares/' + impZ.body.id + '/revoke', {}, { jar: u1 })).status, 200);
+  const manifestZ = await req('/api/shares/' + impZ.body.id + '/manifest', { jar: u1 });
+  eq('已撤销分享仍可读 manifest → 200', manifestZ.status, 200);
+  eq('已撤销分享 manifest 状态 = revoked', manifestZ.body?.status, 'revoked');
 } catch (e) {
   console.error('\n💥', e?.stack || e);
   console.error('\n服务日志（末尾）：\n' + readLogs().slice(-4000));

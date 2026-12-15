@@ -71,6 +71,8 @@ interface Props {
   onShareSelectPlaces?: (places: Place[], select: boolean) => void;
   onShareToggleVisit?: (ids: string[]) => void;
   onShareTogglePhoto?: (id: string) => void;
+  /** 2026-12-15 D-599：分享选照片框选一批（选中 / 取消选中） */
+  onShareSetPhotos?: (ids: string[], select: boolean) => void;
   onShareOpenPlace?: (p: Place) => void;
   onShareClear?: () => void;
   onShareConfirm?: () => void;
@@ -109,6 +111,7 @@ export default function MyTrailPanel({
   onShareSelectPlaces,
   onShareToggleVisit,
   onShareTogglePhoto,
+  onShareSetPhotos,
   onShareOpenPlace,
   onShareClear,
   onShareConfirm,
@@ -173,6 +176,7 @@ export default function MyTrailPanel({
         onSelectPlaces: (ps, select) => onShareSelectPlaces?.(ps, select),
         onToggleVisit: (ids) => onShareToggleVisit?.(ids),
         onTogglePhoto: (id) => onShareTogglePhoto?.(id),
+        onSetPhotos: (ids, select) => onShareSetPhotos?.(ids, select),
       }
     : null;
 
@@ -206,6 +210,7 @@ export default function MyTrailPanel({
           <div className="mytrail-share-hint">
             <span>
               {t('在列表里逐级勾选：省 / 市 / 地点 / 到访 / 单张照片 · 点地点展开到访，点日期展开照片 · 视频暂不可分享')}
+              <span className="share-drag-tip"> · {t('按住鼠标拖动可框选')}</span>
             </span>
             {onShareExit && (
               <button type="button" className="mytrail-share-exit" onClick={onShareExit}>

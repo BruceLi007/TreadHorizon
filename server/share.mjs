@@ -727,6 +727,29 @@ export async function registerShareRoutes(app) {
     return reply.send(createReadStream(abs));
   });
 
+  /**
+   * 2026-12-15 D-598：账号读取自己某份分享的 manifest（本地版「设置 → 我的分享 → 继续编辑」用）。
+   * - 走账号登录态（不是分享密码），带密码的分享也能读；不增加打开次数 / 访客数；
+   * - 已撤销 / 已过期仍可读（用户可以用旧选择另存一份新分享，旧链接保持不动）；
+   * - 不暴露分享密码 / 哈希；manifest 本来就按 D-427 不含秘密基地。
+   */
+  app.get('/api/shares/:id/manifest', async (req, reply) => {
+    const owner = req.authUser?.id;
+    if (!owner) return reply.code(401).send({ error: '请先登录' });
+    const row = findShareById(req.params.id);
+    if (!row || row.user_id !== owner) return reply.code(404).send({ error: '分享不存在' });
+    const manifest = readShareManifest(row);
+    if (!manifest) return reply.code(404).send({ error: '分享内容不存在' });
+    return {
+      id: row.id,
+      title: row.title || '',
+      mode: ['site', 'cards', 'static'].includes(row.mode) ? row.mode : 'site',
+      status: shareStatus(row),
+      expiresAt: row.expires_at ?? null,
+      manifest: publicManifest(manifest),
+    };
+  });
+
   /** 账号：设置 / 修改 / 清空分享访问密码（2026-11-18 D-524：密码从本地移到云端管理） */
   app.post('/api/shares/:id/password', async (req, reply) => {
     const owner = req.authUser?.id;

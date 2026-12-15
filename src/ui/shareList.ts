@@ -21,6 +21,8 @@ export interface ShareListBinding {
   onToggleVisit: (ids: string[]) => void;
   /** 单张照片 */
   onTogglePhoto: (id: string) => void;
+  /** 2026-12-15 D-599：按住鼠标拖动框选 / 批量设一批照片为选中（true）或取消（false） */
+  onSetPhotos?: (ids: string[], select: boolean) => void;
 }
 
 /** 一个地点下可分享的照片 id（视频不参与分享，直接排除） */

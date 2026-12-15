@@ -8,6 +8,7 @@ import Segmented from './Segmented';
 import Lightbox from './Lightbox';
 import CloseIcon from './CloseIcon';
 import ConfirmDialog from './ConfirmDialog';
+import { useDragSelect } from './useDragSelect';
 import './PhotoWall.css';
 
 /**
@@ -28,7 +29,15 @@ interface Props {
   onChanged?: () => void;
   /** 2026-11-09 D-335：只读样板会话——隐藏「选择 / 批量删除」写入口，只保留浏览与灯箱预览 */
   readOnly?: boolean;
+  /**
+   * 2026-12-15：分享页（`/s/<token>`）隐藏「类型」筛选 —— 分享包只导出照片、不含视频，
+   * 留着「视频」选项只会永远为空。本地 / 云端正式界面不传，照常显示。
+   */
+  hideTypeFilter?: boolean;
 }
+
+/** 照片墙类型筛选：全部 / 只看照片 / 只看视频（对应 `/api/photos?kind=`） */
+type KindFilter = 'all' | 'photo' | 'video';
 
 /** 每页条数（与服务端约定） */
 const PAGE_SIZE = 60;
@@ -164,6 +173,8 @@ function Tile({
         (selectMode ? ' select-mode' : '') +
         (selected ? ' is-selected' : '')
       }
+      data-drag-id={item.id}
+      data-selected={selectMode && selected ? '1' : '0'}
       title={
         selectMode
           ? t('点击选择')
@@ -193,6 +204,7 @@ function Tile({
           alt=""
           loading="lazy"
           decoding="async"
+          draggable={false}
           onError={() => setBroken(true)}
         />
       ) : (
@@ -236,7 +248,14 @@ function Tile({
   );
 }
 
-export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly = false }: Props) {
+export default function PhotoWall({
+  onClose,
+  onPick,
+  focus,
+  onChanged,
+  readOnly = false,
+  hideTypeFilter = false,
+}: Props) {
   const t = useT();
   const tp = useTp();
   const lang = useLang();
@@ -262,10 +281,30 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }, []);
 
+  /** 2026-12-15 D-599：选择模式下在滚动区按住鼠标拖动，框选多格（起点决定选中 / 取消） */
+  const dragSelect = useDragSelect({
+    enabled: selectMode && !readOnly,
+    onSelect: (ids, select) => {
+      setConfirmBulk(false);
+      setBulkError(null);
+      setSelectedIds((prev) => {
+        if (select) {
+          const next = new Set(prev);
+          for (const id of ids) next.add(id);
+          return [...next];
+        }
+        const drop = new Set(ids);
+        return prev.filter((id) => !drop.has(id));
+      });
+    },
+  });
+
   // ── 筛选 ──
   const [placeFilter, setPlaceFilter] = useState<string | null>(focus?.placeId ?? null);
   const [year, setYear] = useState<string | null>(null);
   const [province, setProvince] = useState<string | null>(null);
+  /** 类型筛选（2026-12-15 用户要求：筛选显示照片 / 视频）；默认全部 */
+  const [kind, setKind] = useState<KindFilter>('all');
   /** 排序方向：desc = 最新/最近在前（默认），asc = 最早在前；只影响展示顺序，不影响分页请求 */
   const [order, setOrder] = useState<SortOrder>('desc');
   /** 递增以强制重拉第一页（错误重试 / focus 变化） */
@@ -477,8 +516,9 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
       ...(year ? { from: `${year}-01-01`, to: `${year}-12-31` } : {}),
       ...(province ? { province } : {}),
       ...(placeFilter ? { place_id: placeFilter } : {}),
+      ...(kind === 'all' ? {} : { kind }),
     }),
-    [year, province, placeFilter]
+    [year, province, placeFilter, kind]
   );
 
   /** 把一页响应合并进列表（分页只在筛选变化时重置，所以 offset 0 = 全新一页） */
@@ -624,6 +664,7 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
     setPlaceFilter(focus?.placeId ?? null);
     setYear(null);
     setProvince(null);
+    setKind('all');
     setReload((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey]);
@@ -648,7 +689,7 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
     setSelectedIds([]);
     setConfirmBulk(false);
     setBulkError(null);
-  }, [year, province, placeFilter, order]);
+  }, [year, province, placeFilter, kind, order]);
 
   // 打开时把焦点给滚动容器，方向键 / PageDown 可直接翻
   useEffect(() => {
@@ -693,7 +734,7 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
     return hit?.place.name || null;
   }, [items, placeFilter]);
 
-  const hasFilter = year !== null || province !== null || placeFilter !== null;
+  const hasFilter = year !== null || province !== null || placeFilter !== null || kind !== 'all';
 
   /** 省份下拉选项（D-359）：按中文名排序（服务端按码位排序，这里换成拼音顺序保持原习惯）；选项带张数 */
   const provinceSelectOptions = useMemo(
@@ -713,6 +754,7 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
     setYear(null);
     setProvince(null);
     setPlaceFilter(null);
+    setKind('all');
   };
 
   /** 预览灯箱：在当前已加载列表里定位；筛选/重载后找不到就自动关闭 */
@@ -785,6 +827,23 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
             </select>
           </label>
 
+          {/* 2026-12-15 用户要求：照片墙可筛选只看照片 / 只看视频（服务端 /api/photos?kind=）。
+              分享页隐藏 —— 分享包只导出照片、不含视频。 */}
+          {!hideTypeFilter && (
+            <label className="pw-kind">
+              <span>{t('类型')}</span>
+              <select
+                aria-label={t('按类型筛选')}
+                value={kind}
+                onChange={(e) => setKind(e.target.value as KindFilter)}
+              >
+                <option value="all">{t('全部')}</option>
+                <option value="photo">{t('照片')}</option>
+                <option value="video">{t('视频')}</option>
+              </select>
+            </label>
+          )}
+
           <div className="pw-cols">
             <span className="pw-cols-label">{t('照片每行')}</span>
             <Segmented
@@ -810,7 +869,7 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
                 })}
               </button>
             )}
-            {provinceOptions.length > 0 && (
+            {(provinceOptions.length > 0 || province) && (
               <label className="pw-province">
                 <span>{t('省份')}</span>
                 <select value={province ?? ''} onChange={(e) => setProvince(e.target.value || null)}>
@@ -823,6 +882,13 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
                       })}
                     </option>
                   ))}
+                  {/* 2026-12-15：当前省份在「类型 / 年份」切换后可能一条都不剩、服务端聚合里不再返回；
+                      仍把已选省份留在下拉里（0 张），否则筛选明明生效、下拉却是空白。 */}
+                  {province && !provinceSelectOptions.some((p) => p.name === province) && (
+                    <option value={province}>
+                      {t('{province}（{n} 张）', { province: tp(province), n: 0 })}
+                    </option>
+                  )}
                 </select>
               </label>
             )}
@@ -834,7 +900,7 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
           </div>
         </div>
 
-        <div className="pw-scroll" ref={scrollRef} tabIndex={-1}>
+        <div className="pw-scroll" ref={scrollRef} tabIndex={-1} {...dragSelect}>
           {firstLoading && <div className="pw-state">{t('正在加载照片…')}</div>}
 
           {!firstLoading && error && items.length === 0 && (
@@ -848,7 +914,13 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
 
           {!firstLoading && !error && items.length === 0 && (
             <div className="pw-state">
-              <p>{hasFilter ? t('当前筛选下没有照片。') : t('还没有照片。')}</p>
+              <p>
+              {kind === 'video'
+                ? t('当前筛选下没有视频。')
+                : hasFilter
+                  ? t('当前筛选下没有照片。')
+                  : t('还没有照片。')}
+            </p>
               {hasFilter && (
                 <button type="button" className="pw-retry" onClick={resetFilters}>
                   {t('清空筛选')}
@@ -933,6 +1005,7 @@ export default function PhotoWall({ onClose, onPick, focus, onChanged, readOnly 
         {!readOnly && selectMode && (
           <div className="pw-bulkbar">
             <span className="pw-bulk-count">{t('已选 {n} 张', { n: selectedIds.length })}</span>
+            <span className="pw-bulk-hint">{t('按住鼠标拖动可框选')}</span>
             <button
               type="button"
               className="text-btn"

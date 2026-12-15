@@ -244,6 +244,8 @@ const dict: Dict = {
   '上一张': 'Previous',
   '下一张': 'Next',
   '按年份筛选': 'Filter by year',
+  '按类型筛选': 'Filter by type',
+  '当前筛选下没有视频。': 'No videos match the current filter.',
   '{year} 年 · {count} 张': '{year} · {count} photos',
   // 2026-11-10 D-353（用户要求）：照片墙年份筛选改为下拉，选项显示年份 + 张数
   '{year}（{n} 张）': '{year} ({n} photos)',

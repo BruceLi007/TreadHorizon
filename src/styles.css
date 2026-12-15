@@ -6773,3 +6773,41 @@ button:focus-visible {
     font-size: clamp(9.5px, min(var(--fs-meta), 3.1cqi), 12px);
   }
 }
+
+/* ── 2026-12-15 D-599：照片多选时按住鼠标拖动框选（照片墙 / 到访照片 / 分享选照片）──
+   固定定位的画框 + 命中格临时描边；松手才真正改选中态（见 useDragSelect.ts）。 */
+.drag-select-marquee {
+  position: fixed;
+  z-index: 1100;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--accent-soft);
+}
+
+/* 框选起点是未选中格 → 这次会选中；起点是已选中格 → 这次会取消 */
+.drag-select-hit {
+  outline: 2px dashed var(--accent) !important;
+  outline-offset: -3px;
+}
+
+.drag-select-hit-off {
+  outline: 2px dashed var(--text-3) !important;
+  outline-offset: -3px;
+}
+
+/* 桌面端提示；手机端框选不启用（拖动留给页面滚动），提示一并隐藏 */
+.media-drag-tip,
+.share-drag-tip {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+}
+
+@media (max-width: 820px) {
+  .media-drag-tip,
+  .share-drag-tip {
+    display: none;
+  }
+}

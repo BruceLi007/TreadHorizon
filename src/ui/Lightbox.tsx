@@ -47,7 +47,10 @@ interface Props {
    * 不传 = 普通看照片，不显示勾选框。
    */
   selection?: {
-    /** 当前分享选择集（Set 的插入顺序 = 勾选顺序，用来显示 1、2、3…） */
+    /**
+     * 当前分享选择集（Set 的插入顺序 = 全局勾选顺序）。
+     * 2026-12-15 D-600：大图里的序号也按**本次灯箱照片序列（= 这次到访）**重新从 1 开始。
+     */
     selectedIds: Set<string>;
     onToggle: (id: string) => void;
   };
@@ -292,8 +295,19 @@ export default function Lightbox({
   const hasStrip = items.length > 1;
   const pickable = !!selection && cur.kind === 'photo';
   const picked = pickable && selection.selectedIds.has(cur.id);
-  /** 当前照片在分享选择里的序号（1 起，和缩略图格子里的小数字一致） */
-  const pickOrder = picked ? [...selection.selectedIds].indexOf(cur.id) + 1 : 0;
+  /**
+   * 当前照片在本次灯箱序列（= 这次到访）里的勾选序号：按全局勾选先后排序后重新从 1 开始，
+   * 和该到访照片格子里的小数字一致（2026-12-15 D-600；以前是全局 1..N）。
+   */
+  const pickOrder = picked
+    ? (() => {
+        const selectedOrder = new Map([...selection.selectedIds].map((id, i) => [id, i + 1]));
+        const local = items
+          .filter((it) => selection.selectedIds.has(it.id))
+          .sort((a, b) => (selectedOrder.get(a.id) ?? 0) - (selectedOrder.get(b.id) ?? 0));
+        return local.findIndex((it) => it.id === cur.id) + 1;
+      })()
+    : 0;
 
   return (
     <div className={hasStrip ? 'lightbox has-strip' : 'lightbox'} onClick={onClose}>

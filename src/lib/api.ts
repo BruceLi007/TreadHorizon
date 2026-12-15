@@ -1031,6 +1031,24 @@ export const api = {
   /** 我的分享列表 */
   myShares: () => fetch('/api/shares').then((r) => json<{ items: MyShareRow[] }>(r)),
 
+  /* ───────── 2026-12-15 D-598：本地版「设置 → 我的分享」（云端历史分享）───────── */
+
+  /** 本地版读取云端「我的分享」列表（本地服务用存着的云端会话转发） */
+  cloudShares: () =>
+    fetch('/api/cloud/shares', { cache: 'no-store' }).then((r) =>
+      json<{ items: MyShareRow[] }>(r)
+    ),
+
+  /** 本地版继续编辑：取云端旧分享 manifest，映射成本地可用的勾选 */
+  cloudShareEdit: (id: string) =>
+    fetch(`/api/cloud/shares/${encodeURIComponent(id)}/edit`, { cache: 'no-store' }).then((r) =>
+      json<CloudShareEdit>(r)
+    ),
+
+  /** 本地版历史分享列表的封面（经本地服务代理云端账号封面接口） */
+  cloudShareCoverUrl: (id: string, v?: number | null) =>
+    `/api/cloud/shares/${encodeURIComponent(id)}/cover${v ? `?v=${v}` : ''}`,
+
   /** 分享回收站列表（2026-11-18 D-524） */
   sharesTrash: () =>
     fetch('/api/shares?trash=1').then((r) => json<{ items: MyShareRow[] }>(r)),
@@ -1177,6 +1195,22 @@ export interface MyShareRow {
   viewCount: number;
   visitorCount: number;
   lastViewAt: number | null;
+}
+
+/** 2026-12-15 D-598：本地版「我的分享 → 继续编辑」从云端旧分享映射回的本地勾选 */
+export interface CloudShareEdit {
+  id: string;
+  title: string;
+  mode: 'site' | 'cards' | 'static';
+  status: string;
+  /** 旧分享的封面照片；本地已不存在时为 null */
+  coverId: string | null;
+  /** 本地仍存在的地点 / 照片 id（可直接进分享选择态） */
+  placeIds: string[];
+  mediaIds: string[];
+  /** 旧分享里本地已不存在的数量（提示用） */
+  missingPhotos: number;
+  missingPlaces: number;
 }
 
 /** 本地客户端看云端账号的状态（2026-11-18 D-523） */

@@ -23,6 +23,7 @@ import HandIcon from './HandIcon';
 import DatePicker from './DatePicker';
 import ConfirmDialog from './ConfirmDialog';
 import MoveMediaDialog from './MoveMediaDialog';
+import { useDragSelect } from './useDragSelect';
 // 秘密基地共用样式（styles.css 由 Lead 维护，本任务不改）
 import './SecretPrompt.css';
 
@@ -134,7 +135,11 @@ function MediaTile({
   const [broken, setBroken] = useState(false);
   const dur = fmtDuration(m.duration);
   return (
-    <div className="tile-wrap">
+    <div
+      className="tile-wrap"
+      data-drag-id={selectMode ? m.id : undefined}
+      data-selected={selectMode && selected ? '1' : '0'}
+    >
       <button
         className={
           (cover ? 'tile cover' : 'tile') +
@@ -145,7 +150,13 @@ function MediaTile({
         aria-pressed={selectMode ? selected : undefined}
       >
         {!broken ? (
-          <img src={api.thumbUrl(m.id)} alt="" loading="lazy" onError={() => setBroken(true)} />
+          <img
+            src={api.thumbUrl(m.id)}
+            alt=""
+            loading="lazy"
+            draggable={false}
+            onError={() => setBroken(true)}
+          />
         ) : (
           <span className="play">{m.kind === 'video' ? '▶' : '▨'}</span>
         )}
@@ -420,6 +431,21 @@ export default function Sidebar({
 
   // 2026-11-15 D-439：照片多选 →「移动到…」弹窗（目标可跨省 / 市 / 地点 / 到访）
   const [moveMediaOpen, setMoveMediaOpen] = useState(false);
+
+  // 2026-12-15 D-599：多选模式下按住鼠标拖动框选多张照片 / 视频（只响应鼠标，触屏滚动不受影响）
+  const dragMediaSelect = useDragSelect({
+    enabled: mediaSelectVisit !== null,
+    onSelect: (ids, select) => {
+      setSelectedMedia((prev) => {
+        const next = new Set(prev);
+        for (const id of ids) {
+          if (select) next.add(id);
+          else next.delete(id);
+        }
+        return next;
+      });
+    },
+  });
 
   // 2026-11-10 D-350（用户要求）：上传队列拆到「设置 → 上传」后，侧栏不再保留队列卡片的
   // 展开 / 关闭 / 失败确认等本地状态，只读 App 传进来的 uploads 显示一行摘要。
@@ -1670,6 +1696,7 @@ export default function Sidebar({
                     {mediaSelectVisit === v.id && (
                       <div className="media-select-bar" onClick={(e) => e.stopPropagation()}>
                         <span className="hint">{t('已选 {n} 个', { n: selectedMedia.size })}</span>
+                        <span className="media-drag-tip">{t('按住鼠标拖动可框选')}</span>
                         <button
                           type="button"
                           className="text-btn sm"
@@ -1707,7 +1734,7 @@ export default function Sidebar({
                       </div>
                     )}
 
-                    <div className="grid" id={`visit-media-${v.id}`}>
+                    <div className="grid" id={`visit-media-${v.id}`} {...dragMediaSelect}>
                       {/* 「+ 添加素材」格始终放在第一格（2026-11-07 D-245，用户要求），照片依次排在后面
                           2026-11-09 D-335：只读样板访客不显示上传格；D-348：多选模式不显示添加格 */}
                       {!readOnly && !visitSelectMode && mediaSelectVisit !== v.id && (

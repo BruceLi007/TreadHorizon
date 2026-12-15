@@ -12,6 +12,7 @@ import RowGo from './RowGo';
 import { FolderIcon } from './TreeIcons';
 import { useT, useTp } from '../i18n';
 import CloseIcon from './CloseIcon';
+import { useDragSelect } from './useDragSelect';
 import {
   shareIdsState,
   sharePhotoIds,
@@ -201,13 +202,21 @@ export default function VisitedPanel({
     setSelectMode(false);
     setSelected(new Set());
   }, [shareActive]);
+  // 2026-12-15 D-599：分享选照片时按住鼠标拖动框选（只作用于这次到访的照片网格）。
+  // 注意：分享态下 MyTrailPanel 会给 VisitedPanel 传 readOnly=true（锁住编辑入口），所以这里不能再看 readOnly。
+  const dragShareSelect = useDragSelect({
+    enabled: Boolean(share),
+    ignoreSelector: '[data-drag-ignore]',
+    onSelect: (ids, select) => share?.onSetPhotos?.(ids, select),
+  });
 
   /**
-   * 2026-12-14 D-595（用户要求）：分享选照片显示顺序号（像微信发圈 1、2、3、4）。
-   * Set 的插入顺序就是勾选先后：单张勾选追加到末尾，取消后重新勾选排到最后；
-   * 省 / 市 / 地点 / 到访整组勾选按列表里的照片顺序追加。默认封面取第 1 张（见 ShareConfirmDialog）。
+   * 2026-12-14 D-595 / 2026-12-15 D-600：
+   * 分享选照片的序号小标**只在同一次到访内排序**（换一个到访点重新从 1 开始）。
+   * Set 的插入顺序仍是全局勾选顺序（默认封面取全局第 1 张）；这里用它给每个到访内的
+   * 已选照片重新编 1、2、3…，所以跨到访选择不会把序号接着往后排。
    */
-  const shareOrder = useMemo(() => {
+  const shareSelectedOrder = useMemo(() => {
     if (!share) return null;
     const map = new Map<string, number>();
     let n = 0;
@@ -587,6 +596,16 @@ export default function VisitedPanel({
             const ids = photos.map((m) => m.id);
             const vState = shareIdsState(ids, share.selectedMediaIds);
             const vOpen = expandedShareVisit.has(v.id);
+            // D-600：本次到访里已选照片按全局勾选先后排，再在本到访内重编 1、2、3…（序号小标用）
+            const visitOrder = new Map(
+              photos
+                .filter((m) => share.selectedMediaIds.has(m.id))
+                .sort(
+                  (a, b) =>
+                    (shareSelectedOrder?.get(a.id) ?? 0) - (shareSelectedOrder?.get(b.id) ?? 0)
+                )
+                .map((m, i) => [m.id, i + 1])
+            );
             return (
               <div className="share-inline-visit" key={v.id}>
                 <div
@@ -620,14 +639,16 @@ export default function VisitedPanel({
                   <span className={vOpen ? 'grp-caret open' : 'grp-caret'} aria-hidden="true" />
                 </div>
                 {vOpen && photos.length > 0 && (
-                  <div className="share-media-grid">
+                  <div className="share-media-grid" {...dragShareSelect}>
                     {photos.map((m) => {
                       const on = share.selectedMediaIds.has(m.id);
-                      const order = shareOrder?.get(m.id) || 0;
+                      const order = visitOrder.get(m.id) || 0;
                       return (
                         <div
                           key={m.id}
                           className={'share-media-tile' + (on ? ' on' : '')}
+                          data-drag-id={m.id}
+                          data-selected={on ? '1' : '0'}
                         >
                           <button
                             type="button"
@@ -636,7 +657,13 @@ export default function VisitedPanel({
                             aria-pressed={on}
                             title={on ? t('取消选择') : t('选择这张照片')}
                           >
-                            <img src={api.thumbUrl(m.id)} alt="" loading="lazy" decoding="async" />
+                            <img
+                              src={api.thumbUrl(m.id)}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              draggable={false}
+                            />
                             <span
                               className={on ? 'pick on share-tile-pick' : 'pick share-tile-pick'}
                               aria-hidden="true"
@@ -650,6 +677,7 @@ export default function VisitedPanel({
                           <button
                             type="button"
                             className="share-zoom-btn"
+                            data-drag-ignore="1"
                             title={t('放大观看')}
                             aria-label={t('放大观看')}
                             onClick={(e) => {
