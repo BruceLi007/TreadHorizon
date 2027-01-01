@@ -128,6 +128,8 @@ const dict: Dict = {
   '整体分享': 'Full share',
   '仅手牌分享': 'Hand cards only',
   '静态展示': 'Static gallery',
+  '全部形态': 'All views',
+  '一份数据': 'One copy',
   '默认': 'Default',
   '可交互': 'Interactive',
   '图片': 'Images',
@@ -137,6 +139,14 @@ const dict: Dict = {
     'Flip through hand cards stop by stop — swipe, zoom in, and see every photo.',
   '1 张年度存档卡 + 每站一张手牌图（PNG），只读、可保存。':
     'One annual card and one hand-card image per stop (PNG) — read-only and savable.',
+  '同一个链接同时提供整体、仅手牌、静态展示，访客可随时切换；只存一份照片。':
+    'One link offers the full share, hand cards and static gallery; visitors can switch at any time, and only one copy of the photos is stored.',
+  '全部形态只上传一份照片；三种视图共用一个链接。':
+    'All views uploads one set of photos; the three views share one link.',
+  '新分享统一为「全部形态」：访客可在同一个链接里切换整体 / 仅手牌 / 静态展示，只上传一份照片。':
+    'New shares always use “All views”: visitors can switch between the full share, hand cards and static gallery on the same link — only one set of photos is uploaded.',
+  '这个链接包含整体 / 仅手牌 / 静态展示，访客可在页面顶部切换。':
+    'This link includes the full share, hand cards and static gallery; visitors can switch from the top of the page.',
   '上一步': 'Back',
   '选好后生成分享链接；静态展示会在访客打开时用同一套年度存档渲染出 1 张年度卡 + 每站手牌图。':
     'The link is created after you choose. Static galleries render one annual card plus one hand-card image per stop when opened.',

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MediaItem, PlaceDetail, Visit } from '../lib/types';
 import type { ShareSource } from './shareSource';
 import {
@@ -53,9 +53,11 @@ const load = (src: string) => window.TH?.Share?.loadImg(src) ?? Promise.resolve(
 interface Props {
   source: ShareSource;
   title?: string;
+  /** 2027-01-01 D-602：全部形态分享的展示形式切换 */
+  viewSwitch?: ReactNode;
 }
 
-export default function StaticShare({ source, title }: Props) {
+export default function StaticShare({ source, title, viewSwitch }: Props) {
   const [items, setItems] = useState<{ key: string; url: string; caption: string }[]>([]);
   const [progress, setProgress] = useState(0);
   const [total, setTotal] = useState(0);
@@ -226,6 +228,7 @@ export default function StaticShare({ source, title }: Props) {
   return (
     <div className="static-share">
       <header className="static-head">
+        {viewSwitch ? <div className="static-view-switch">{viewSwitch}</div> : null}
         <div className="static-brand">TREAD HORIZON · 年度存档</div>
         <h1>{heading}</h1>
         <p>

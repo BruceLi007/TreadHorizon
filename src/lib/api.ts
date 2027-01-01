@@ -1187,8 +1187,8 @@ export interface MyShareRow {
   hasPassword: boolean;
   /** 有没有封面（取图走 shareCoverUrl(id)） */
   hasCover?: boolean;
-  /** 2026-12-08：分享展示形式 site / cards / static */
-  mode?: 'site' | 'cards' | 'static';
+  /** 2026-12-08：分享展示形式 site / cards / static；2027-01-01 D-602 起多 all（一份数据三种视图） */
+  mode?: 'site' | 'cards' | 'static' | 'all';
   bytes: number;
   itemCount: number;
   mediaCount: number;
@@ -1201,7 +1201,7 @@ export interface MyShareRow {
 export interface CloudShareEdit {
   id: string;
   title: string;
-  mode: 'site' | 'cards' | 'static';
+  mode: 'site' | 'cards' | 'static' | 'all';
   status: string;
   /** 旧分享的封面照片；本地已不存在时为 null */
   coverId: string | null;
@@ -1280,8 +1280,8 @@ export interface ShareExportStartInput {
   /** 直传时的有效期：1h / 24h / 7d / forever / custom */
   expiresIn?: string;
   expiresHours?: number;
-  /** 2026-12-08：分享展示形式 site（整体）/ cards（仅手牌）/ static（静态图） */
-  mode?: 'site' | 'cards' | 'static';
+  /** 2026-12-08：分享展示形式 site（整体）/ cards（仅手牌）/ static（静态图）；D-602 多 all（全部形态） */
+  mode?: 'site' | 'cards' | 'static' | 'all';
 }
 
 export interface ShareExportStatus {

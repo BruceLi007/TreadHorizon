@@ -215,7 +215,7 @@ async function makePhoto(id, { noise = false, size = 64 } = {}) {
   return { id, kind: 'photo', w: size, h: size, takenAt: Date.now(), file: `p_${sha16(id)}.webp`, bytes: buf.length, buf };
 }
 
-function buildManifest({ title = '冒烟分享', sharer = 'u1', places, photos }) {
+function buildManifest({ title = '冒烟分享', sharer = 'u1', places, photos, mode }) {
   const media = photos.map(({ buf, ...m }) => m);
   const counts = {
     places: places.length,
@@ -228,6 +228,7 @@ function buildManifest({ title = '冒烟分享', sharer = 'u1', places, photos }
     appVersion: '1.2.0',
     createdAt: Date.now(),
     title,
+    ...(mode ? { mode } : {}),
     sharer: { displayName: sharer },
     counts,
     places,
@@ -852,6 +853,46 @@ try {
   const manifestZ = await req('/api/shares/' + impZ.body.id + '/manifest', { jar: u1 });
   eq('已撤销分享仍可读 manifest → 200', manifestZ.status, 200);
   eq('已撤销分享 manifest 状态 = revoked', manifestZ.body?.status, 'revoked');
+
+  section('17) 全部形态（D-602：一份数据同链接提供 整体 / 仅手牌 / 静态）');
+  const pAll = await makePhoto('mAll');
+  const zipAll = await makeZip(
+    tmp,
+    'all-mode',
+    buildManifest({
+      title: '全部形态分享',
+      mode: 'all',
+      places: [placeOf({ id: 'pAll', mediaIds: ['mAll'] })],
+      photos: [pAll],
+    }),
+    [pAll]
+  );
+  const impAll = await importZip(u1, zipAll, { title: '全部形态分享' });
+  eq('mode=all 导入 → 200', impAll.status, 200);
+  const tokenAll = tokenFrom(impAll);
+  const pubAll = await req('/api/share/' + tokenAll);
+  eq('公开 manifest.mode = all', pubAll.body?.manifest?.mode, 'all');
+  const rowAll = (await req('/api/shares', { jar: u1 })).body.items.find((x) => x.id === impAll.body.id);
+  eq('列表 mode = all', rowAll?.mode, 'all');
+  eq('列表媒体数 = 1（一份照片）', rowAll?.mediaCount, 1);
+  const manAll = await req('/api/shares/' + impAll.body.id + '/manifest', { jar: u1 });
+  eq('账号 manifest 接口 mode = all', manAll.body?.mode, 'all');
+
+  const pBogus = await makePhoto('mBogus');
+  const zipBogus = await makeZip(
+    tmp,
+    'bogus-mode',
+    buildManifest({
+      title: '未知形态分享',
+      mode: 'bogus',
+      places: [placeOf({ id: 'pBogus', mediaIds: ['mBogus'] })],
+      photos: [pBogus],
+    }),
+    [pBogus]
+  );
+  const impBogus = await importZip(u1, zipBogus);
+  eq('未知 mode 导入 → 200', impBogus.status, 200);
+  eq('未知 mode 回退 site', (await req('/api/share/' + tokenFrom(impBogus))).body?.manifest?.mode, 'site');
 } catch (e) {
   console.error('\n💥', e?.stack || e);
   console.error('\n服务日志（末尾）：\n' + readLogs().slice(-4000));

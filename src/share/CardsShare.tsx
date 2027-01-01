@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { MediaItem, PlaceDetail, Visit } from '../lib/types';
 import HandCards from '../ui/HandCards';
 import ShareMap, { type MapStop } from './ShareMap';
@@ -35,9 +35,11 @@ const photosOf = (v: Visit): MediaItem[] => (v.media || []).filter((m) => m.kind
 interface Props {
   source: ShareSource;
   title?: string;
+  /** 2027-01-01 D-602：全部形态分享的展示形式切换 */
+  viewSwitch?: ReactNode;
 }
 
-export default function CardsShare({ source, title }: Props) {
+export default function CardsShare({ source, title, viewSwitch }: Props) {
   const [view, setView] = useState<'welcome' | 'map'>('welcome');
   const [active, setActive] = useState<number | null>(null);
   const [stops, setStops] = useState<MapStop[] | null>(null);
@@ -151,6 +153,7 @@ export default function CardsShare({ source, title }: Props) {
             sky={activeSky}
           />
         )}
+        {viewSwitch ? <div className="share-view-dock">{viewSwitch}</div> : null}
       </div>
     );
   }
@@ -162,6 +165,7 @@ export default function CardsShare({ source, title }: Props) {
       onEnter={enter}
       ctaLabel={error ? '地图加载失败' : queue.length ? '开始翻阅' : '暂无可翻阅手牌'}
       showKey={false}
+      viewSwitch={viewSwitch}
       notice={
         error
           ? `地图加载失败：${error}`

@@ -45,8 +45,8 @@ export interface ShareManifest {
   title: string;
   sharer: { displayName: string; avatar?: string };
   counts: { places: number; visits: number; photos: number };
-  /** 2026-12-08：分享展示形式；老分享没有 → 按 site */
-  mode?: 'site' | 'cards' | 'static';
+  /** 2026-12-08：分享展示形式；2027-01-01 D-602 起多一个 all（一份数据三种视图） */
+  mode?: 'site' | 'cards' | 'static' | 'all';
   places: SharePlace[];
   media: ShareMedia[];
 }

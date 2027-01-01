@@ -13,6 +13,7 @@ import { applyUiPrefs } from '../lib/uiPrefs';
 import StaticShare from './StaticShare';
 import CardsShare from './CardsShare';
 import ShareWelcome from './ShareWelcome';
+import ShareViewSwitch, { type ShareView } from './ShareViewSwitch';
 import { loadShare, unlockShare, type PublicShare } from './api';
 import { buildShareSource, type ShareSource } from './shareSource';
 import { patchGuestApi } from './guestApi';
@@ -26,6 +27,16 @@ type Stage = 'loading' | 'password' | 'welcome' | 'app' | 'expired' | 'revoked' 
 function tokenFromPath(): string {
   const m = window.location.pathname.match(/^\/s\/([^/?#]+)/);
   return m ? decodeURIComponent(m[1]) : '';
+}
+
+/** 2027-01-01 D-602：全部形态分享用 ?view=site|cards|static 直开某个视图（缺省 / 非法 = site） */
+function viewFromQuery(): ShareView {
+  try {
+    const v = new URLSearchParams(window.location.search).get('view');
+    return v === 'cards' || v === 'static' ? v : 'site';
+  } catch {
+    return 'site';
+  }
 }
 
 /** 进入 App 后，把顶栏上「只读不可用」的入口置灰并挂上只读提示 */
@@ -56,6 +67,15 @@ export default function ShareEntry() {
   const [pw, setPw] = useState('');
   const [pwErr, setPwErr] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
+  /** D-602：全部形态分享时访客当前选中的展示形式 */
+  const [view, setView] = useState<ShareView>(viewFromQuery);
+  const manifestMode = source?.manifest.mode || 'site';
+  const isAllViews = manifestMode === 'all';
+  const activeView: ShareView = isAllViews
+    ? view
+    : manifestMode === 'cards' || manifestMode === 'static'
+      ? manifestMode
+      : 'site';
 
   // D-426：密码门 / 状态页在 App 挂载之前就要出图，先把正式版的主题 / 字体 / 字号档写到 <html>，
   // 否则会退化成系统字体，和正式版登录页 / Key 弹窗不是一套。
@@ -83,7 +103,9 @@ export default function ShareEntry() {
       setPub(r.data);
       setSource(src);
       // 2026-12-08：整体分享走原来的欢迎页；仅手牌 / 静态直接进各自的壳
-      setStage((src.manifest.mode || 'site') === 'site' ? 'welcome' : 'app');
+      // 2027-01-01 D-602：全部形态默认从整体（欢迎页）开始，可再切手牌 / 静态
+      const loadedMode = src.manifest.mode || 'site';
+      setStage(loadedMode === 'site' || loadedMode === 'all' ? 'welcome' : 'app');
       // 2026-12-01：内置分享 Key 后不再自动弹「填写地图 Key」，需要换的人点欢迎卡上的「更换」。
       return;
     }
@@ -101,7 +123,7 @@ export default function ShareEntry() {
   // 分享数据就绪后：App 已经在下面挂着（欢迎页盖在上面），这里持续把顶栏只读入口锁住
   useEffect(() => {
     if (!source) return;
-    if ((source.manifest.mode || 'site') !== 'site') return;
+    if (activeView !== 'site') return;
     lockHud();
     const timer = window.setInterval(lockHud, 400);
     const mo = new MutationObserver(() => lockHud());
@@ -110,9 +132,31 @@ export default function ShareEntry() {
       window.clearInterval(timer);
       mo.disconnect();
     };
-  }, [source]);
+  }, [source, activeView]);
 
   const enter = () => setStage('app');
+
+  /** D-602：切换展示形式；只改地址栏 ?view= 与渲染器，不复制 / 重传任何照片 */
+  const changeView = useCallback(
+    (next: ShareView) => {
+      setView(next);
+      if ((source?.manifest.mode || 'site') !== 'all') return;
+      try {
+        const url = new URL(window.location.href);
+        if (next === 'site') url.searchParams.delete('view');
+        else url.searchParams.set('view', next);
+        window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch {
+        /* 地址栏更新失败不影响切换 */
+      }
+      try {
+        window.scrollTo(0, 0);
+      } catch {
+        /* ignore */
+      }
+    },
+    [source]
+  );
 
   if (!source) {
     if (stage === 'loading') {
@@ -225,12 +269,12 @@ export default function ShareEntry() {
   // 老分享的标题可能被导出侧回退成「起止日期」，那种就当作没标题，下面只以「时段」展示
   const shareTitle = /^\d{4}-\d{2}-\d{2}\s*~\s*\d{4}-\d{2}-\d{2}$/.test(rawTitle) ? '' : rawTitle;
 
-  const mode = source.manifest.mode || 'site';
-  if (mode !== 'site') {
-    return mode === 'static' ? (
-      <StaticShare source={source} title={shareTitle} />
+  const viewSwitch = isAllViews ? <ShareViewSwitch view={view} onChange={changeView} /> : null;
+  if (activeView !== 'site') {
+    return activeView === 'static' ? (
+      <StaticShare source={source} title={shareTitle} viewSwitch={viewSwitch} />
     ) : (
-      <CardsShare source={source} title={shareTitle} />
+      <CardsShare source={source} title={shareTitle} viewSwitch={viewSwitch} />
     );
   }
 
@@ -245,8 +289,12 @@ export default function ShareEntry() {
           onEnter={enter}
           ctaLabel="开始浏览"
           sky={sky}
+          viewSwitch={viewSwitch}
         />
       )}
+      {stage === 'app' && isAllViews && viewSwitch ? (
+        <div className="share-view-dock is-site-app">{viewSwitch}</div>
+      ) : null}
     </>
   );
 }

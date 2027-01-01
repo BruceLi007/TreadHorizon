@@ -397,3 +397,87 @@ html[data-share] .sky-switch-btn svg {
   }
 }
 
+/* ── 2027-01-01 D-602：「全部形态」分享（一份数据 · 三种视图共用链接）──────────────
+   切换只改访客端渲染器与 ?view=，不会新增 / 复制照片。 */
+.share-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid rgba(58, 46, 34, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 253, 248, 0.94);
+  color: #4c3d2c;
+  font-family: var(--font-ui);
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(20, 26, 40, 0.16);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.share-view-switch-label {
+  padding: 0 7px 0 9px;
+  font-size: var(--fs-caption);
+  letter-spacing: 0.08em;
+  color: #8a7962;
+}
+.share-view-switch button {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: none;
+  color: #6f6558;
+  font: inherit;
+  font-size: var(--fs-caption);
+  line-height: 1.2;
+  cursor: pointer;
+}
+.share-view-switch button:hover {
+  background: rgba(58, 46, 34, 0.07);
+  color: #3a2e22;
+}
+.share-view-switch button.on,
+.share-view-switch button.on:hover {
+  background: #3a2e22;
+  color: #fff8ea;
+}
+.share-view-switch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.share-view-dock {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  /* 低于设置 / My旅迹等面板（z30），高于顶栏（z20）与地图 */
+  z-index: 25;
+}
+.share-welcome-switch {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+.static-view-switch {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+@media (max-width: 480px) {
+  .share-view-switch-label {
+    display: none;
+  }
+  .share-view-switch button {
+    padding: 6px 11px;
+  }
+  .share-view-dock {
+    top: calc(6px + env(safe-area-inset-top));
+  }
+}
+@media (max-width: 820px) {
+  /* 手机整体 App：顶栏有三行（品牌 / 工具 / 大按钮组），切换器放到按钮组下面，
+     避免压住左上品牌；面板打开时会被 z-index 30 的面板盖住。 */
+  .share-view-dock.is-site-app {
+    top: calc(var(--actions-bottom, 172px) + 18px);
+  }
+}

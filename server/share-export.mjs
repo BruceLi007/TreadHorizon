@@ -218,8 +218,8 @@ export function startShareExport(body = {}, owner = null) {
   const includeNotes = body.includeNotes !== false;
   const includeCompanions = body.includeCompanions !== false;
   const title = String(body.title || '').slice(0, 200);
-  /** 2026-12-08：分享展示形式 site（整体）/ cards（仅手牌）/ static（静态图） */
-  const mode = ['site', 'cards', 'static'].includes(body.mode) ? body.mode : 'site';
+  /** 2026-12-08：分享展示形式 site（整体）/ cards（仅手牌）/ static（静态图）；2027-01-01 D-602 加 all（全部形态） */
+  const mode = ['site', 'cards', 'static', 'all'].includes(body.mode) ? body.mode : 'site';
 
   const jobId = randomUUID();
   const job = {

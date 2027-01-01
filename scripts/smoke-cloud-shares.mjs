@@ -241,7 +241,7 @@ try {
     cloud: true,
     coverMediaId: a2,
     displayName: '测试分享者',
-    mode: 'site',
+    mode: 'all',
     expiresIn: '24h',
   });
   const newJob = await waitShareJob(startNew.body?.jobId);
@@ -253,7 +253,9 @@ try {
   eq('云端现在有 2 份分享', items.length, 2);
   check('旧分享仍在且标题 / 模式不变', items.some((x) => x.id === oldId && x.title === '历史分享·旧' && x.mode === 'cards'));
   check('旧分享状态仍有效 / 链接不变', items.some((x) => x.id === oldId && x.status === 'ok' && x.token === oldToken));
-  check('新分享出现在列表', items.some((x) => x.id === newJob.cloudId && x.title === '重新分享·新' && x.mode === 'site'));
+  check('新分享出现在列表（全部形态）', items.some((x) => x.id === newJob.cloudId && x.title === '重新分享·新' && x.mode === 'all'));
+  const editNew = await req(LOCAL, `/api/cloud/shares/${newJob.cloudId}/edit`);
+  eq('新分享继续编辑 → mode 保留 all', [editNew.status, editNew.body?.mode], [200, 'all']);
 } catch (e) {
   console.error('\n💥', e?.stack || e);
   console.error('\ncloud.log 末尾：\n' + readLogs('cloud').slice(-2000));

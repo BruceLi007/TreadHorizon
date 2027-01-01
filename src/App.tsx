@@ -1428,7 +1428,6 @@ export default function App() {
         title: info.title || '',
         mode: info.mode,
         coverId: info.coverId,
-        fromTitle: info.title || '',
       });
       void beginShareMode({ placeIds: info.placeIds, mediaIds: info.mediaIds });
       if (info.missingPhotos > 0) {

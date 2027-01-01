@@ -533,9 +533,9 @@ export async function cloudShareEdit(shareId) {
     throw new CloudError('云端返回的分享内容不完整', 502);
   }
   const resolved = resolveLocalShareSelection(manifest);
-  const mode = ['site', 'cards', 'static'].includes(data?.mode)
+  const mode = ['site', 'cards', 'static', 'all'].includes(data?.mode)
     ? data.mode
-    : ['site', 'cards', 'static'].includes(manifest.mode)
+    : ['site', 'cards', 'static', 'all'].includes(manifest.mode)
       ? manifest.mode
       : 'site';
   return {

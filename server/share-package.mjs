@@ -312,7 +312,8 @@ export function normalizeManifest(raw, limits = SHARE_LIMITS) {
     title,
     // 2026-12-14 修：这里原来没把 mode 带进重建后的 manifest ——
     // 云端导入 share.mjs 读 pkg.manifest.mode 永远是 undefined，三种分享全落成 site。
-    mode: raw.mode === 'cards' || raw.mode === 'static' ? raw.mode : 'site',
+    // 2027-01-01 D-602：all = 一份数据同一链接提供 整体 / 仅手牌 / 静态展示
+    mode: raw.mode === 'cards' || raw.mode === 'static' || raw.mode === 'all' ? raw.mode : 'site',
     sharer: { displayName: sharerName },
     counts,
     places,

@@ -642,7 +642,7 @@ export async function registerShareRoutes(app) {
           pkg.mediaCount,
           String(pkg.manifest.appVersion || '').slice(0, 30),
           coverFile,
-          ['site', 'cards', 'static'].includes(pkg.manifest.mode) ? pkg.manifest.mode : 'site'
+          ['site', 'cards', 'static', 'all'].includes(pkg.manifest.mode) ? pkg.manifest.mode : 'site'
         );
 
         return {
@@ -743,7 +743,7 @@ export async function registerShareRoutes(app) {
     return {
       id: row.id,
       title: row.title || '',
-      mode: ['site', 'cards', 'static'].includes(row.mode) ? row.mode : 'site',
+      mode: ['site', 'cards', 'static', 'all'].includes(row.mode) ? row.mode : 'site',
       status: shareStatus(row),
       expiresAt: row.expires_at ?? null,
       manifest: publicManifest(manifest),

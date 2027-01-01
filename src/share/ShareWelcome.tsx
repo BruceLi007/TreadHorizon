@@ -41,6 +41,8 @@ interface Props {
   lang?: ShareLang;
   /** 欢迎信息卡里的附加提示（仅手牌：准备中 / 无照片 / 加载失败） */
   notice?: ReactNode;
+  /** 2027-01-01 D-602：全部形态分享在欢迎卡里嵌入展示形式切换 */
+  viewSwitch?: ReactNode;
 }
 
 export default function ShareWelcome({
@@ -52,6 +54,7 @@ export default function ShareWelcome({
   sky: controlledSky,
   lang = 'zh',
   notice,
+  viewSwitch,
 }: Props) {
   const ownSky = useSkyTime();
   const sky = controlledSky ?? ownSky;
@@ -112,6 +115,7 @@ export default function ShareWelcome({
                 {exp ? ` · ${exp} 失效` : ' · 长期有效'}
               </p>
               {notice ? <p className="share-welcome-notice">{notice}</p> : null}
+              {viewSwitch ? <div className="share-welcome-switch">{viewSwitch}</div> : null}
               {showKey ? (
                 <button
                   type="button"

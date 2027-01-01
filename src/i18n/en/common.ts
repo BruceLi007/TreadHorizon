@@ -593,8 +593,6 @@ const dict: Dict = {
     'Loaded {n} photos from the share; add more if you like — confirming will create a new link',
   '已带出历史分享的 {n} 张照片（{m} 张本地已不存在，已跳过）；补充后确认分享会生成新链接':
     'Loaded {n} photos from the share ({m} no longer exist locally and were skipped); add more if you like — confirming will create a new link',
-  '已从历史分享「{title}」带出勾选和设置；上传会生成新链接，原分享保持不变。':
-    'Loaded the selection and settings from the share “{title}”; uploading creates a new link and leaves the original share unchanged.',
   '重新分享会生成新链接，原分享保持不变；设密码、改有效期、撤销或删除请到云端版「我的分享」操作。':
     'Re-sharing creates a new link; the original share stays unchanged. Set passwords, change expiry, revoke or delete shares in “My shares” on the cloud.',
 

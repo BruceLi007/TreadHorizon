@@ -249,6 +249,7 @@ export default function SharesSettings() {
                 <div className="myshare-main">
                   <div className="myshare-title-line">
                     <b>{r.title || t('未命名分享')}</b>
+                    {r.mode === 'all' && <span className="myshare-mode">{t('全部形态')}</span>}
                     {r.mode === 'cards' && <span className="myshare-mode">{t('仅手牌分享')}</span>}
                     {r.mode === 'static' && <span className="myshare-mode">{t('静态展示')}</span>}
                     {r.hasPassword && <span className="myshare-pw">{t('已设密码')}</span>}
