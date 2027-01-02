@@ -23,7 +23,9 @@ import {
   createWriteStream,
   existsSync,
   mkdirSync,
+  readdirSync,
   renameSync,
+  rmdirSync,
   rmSync,
   statSync,
   unlinkSync,
@@ -165,15 +167,41 @@ function importStagingRoot() {
   return resolve(join(resolve(mediaBaseFor(null)), '.import'));
 }
 
-function safeRmStagingDir(dirPath) {
+/** 2027-01-02 D-605：Windows 上文件可能还被缩略图 / 浏览器短暂占用，删除失败就隔一会儿再试 */
+const STAGING_RETRY_DELAYS = [500, 2000, 10000, 30000];
+
+function tryRemoveStagingDir(dirPath) {
   const dir = resolve(String(dirPath || ''));
   const root = importStagingRoot();
-  if (!dir || !isInsideOrEqual(root, dir)) return;
+  if (!dir || !isInsideOrEqual(root, dir)) return true;
   try {
-    rmSync(dir, { recursive: true, force: true });
+    if (existsSync(dir)) {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+    // 会话目录删完后把空的 `.import/` 根也收掉；下次导入会按需重建
+    try {
+      rmdirSync(root);
+    } catch {
+      /* 根目录不存在或还有别的会话 */
+    }
+    return !existsSync(dir);
   } catch {
-    /* 删不掉不影响主流程 */
+    return false;
   }
+}
+
+function scheduleStagingCleanup(dirPath, attempt = 0) {
+  if (tryRemoveStagingDir(dirPath)) return;
+  if (attempt >= STAGING_RETRY_DELAYS.length) {
+    console.warn('[import] 暂存目录未能清理，留待下次启动重试：', dirPath);
+    return;
+  }
+  const timer = setTimeout(() => scheduleStagingCleanup(dirPath, attempt + 1), STAGING_RETRY_DELAYS[attempt]);
+  timer.unref?.();
+}
+
+function safeRmStagingDir(dirPath) {
+  scheduleStagingCleanup(dirPath);
 }
 
 function safeRmThumbDir(sessionId) {
@@ -1317,6 +1345,8 @@ export function registerImportRoutes(app, deps) {
  * 启动时收尾（在 app.listen 之前调用）：
  * - 上次进程在扫描 / 入库中途退出 → 标记 interrupted，保住已扫描的照片，让用户选择继续整理；
  * - 超过 7 天的旧会话连同缩略图缓存一起清掉。
+ * - 2027-01-02 D-605：已完成（done）会话的暂存目录 / 缩略图缓存也再清一次，
+ *   并清掉 `.import/` 下没有对应会话记录的孤儿目录（旧版本删除失败 / 异常退出留下的残留）。
  */
 export function initImportSessions() {
   try {
@@ -1328,6 +1358,31 @@ export function initImportSessions() {
     const stale = db.prepare('SELECT id FROM import_session WHERE updated_at < ?').all(cut);
     for (const row of stale) deleteSessionRow(row.id);
     if (stale.length) console.log(`[import] 启动清理 ${stale.length} 个过期导入会话`);
+
+    const keepStaging = new Set();
+    const sessions = db
+      .prepare('SELECT id, source_kind, status, root_path FROM import_session')
+      .all();
+    for (const s of sessions) {
+      if (s.status === 'done') safeRmThumbDir(s.id);
+      if (s.source_kind !== 'upload' || !s.root_path) continue;
+      const rootPath = resolve(String(s.root_path));
+      keepStaging.add(rootPath);
+      if (s.status === 'done') safeRmStagingDir(rootPath);
+    }
+    const root = importStagingRoot();
+    if (existsSync(root)) {
+      for (const ent of readdirSync(root, { withFileTypes: true })) {
+        const abs = resolve(join(root, ent.name));
+        if (keepStaging.has(abs)) continue;
+        safeRmStagingDir(abs);
+      }
+      try {
+        rmdirSync(root);
+      } catch {
+        /* 还有保留的会话目录 / 刚删除失败，保持现状 */
+      }
+    }
   } catch (e) {
     console.warn('[import] 启动清理失败（不影响服务启动）：', e?.message || e);
   }

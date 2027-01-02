@@ -195,6 +195,9 @@ async function main() {
   rmSync(TMP, { recursive: true, force: true });
   mkdirSync(DATA, { recursive: true });
   mkdirSync(MEDIA, { recursive: true });
+  // D-605：启动时清理旧版本留下的 .import 孤儿目录
+  mkdirSync(join(MEDIA, '.import', 'orphan-old'), { recursive: true });
+  writeFileSync(join(MEDIA, '.import', 'orphan-old', 'leftover.jpg'), 'orphan');
   await makeFixtures();
 
   const logFd = openSync(LOG, 'a');
@@ -223,6 +226,8 @@ async function main() {
     const health = await waitHealth();
     check('隔离实例在线', Boolean(health?.ok), logs().slice(-800));
     if (!health?.ok) throw new Error('server did not start');
+    check('启动清掉 .import 孤儿目录', !existsSync(join(MEDIA, '.import', 'orphan-old')));
+    check('孤儿目录清掉后空 .import 根也一并收掉', !existsSync(join(MEDIA, '.import')));
 
     // 1) 开始扫描
     const started = await postJson('/api/import/start', { dir: SRC });
@@ -475,6 +480,7 @@ async function main() {
       upMedia
     );
     check('全部入库后暂存目录已清理', !existsSync(upStaging), upStaging);
+    check('全部入库后 .import 空根也一并清理', !existsSync(join(MEDIA, '.import')));
     check('拖入会话状态 done', (await request(`/api/import/session/${upSid}`)).body?.session?.status === 'done');
 
     check('服务端日志无 EMFILE / unhandled', !/EMFILE|UnhandledPromiseRejection/i.test(logs()));
